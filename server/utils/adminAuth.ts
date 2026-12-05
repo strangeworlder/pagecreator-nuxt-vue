@@ -53,7 +53,7 @@ export function resolveAdminAuthConfig(): AdminAuthConfig {
     .replace(/[\r\n]+/g, "")
     .trim();
   const siteUrl = stripWrappingQuotes(
-    readServerEnv("NUXT_PUBLIC_SITE_URL") || "http://localhost:3000",
+    readServerEnv("NUXT_PUBLIC_SITE_URL") || readServerEnv("URL") || "http://localhost:3000",
   ).replace(/\/$/, "");
   return {
     adminEmail,

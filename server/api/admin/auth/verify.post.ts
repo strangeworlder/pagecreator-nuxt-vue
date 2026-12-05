@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, readBody } from "h3";
+import { createError, defineEventHandler, getRequestHeader, readBody, sendRedirect } from "h3";
 import { z } from "zod";
 import {
   consumeMagicLoginToken,
@@ -25,16 +25,27 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const contentType = (getRequestHeader(event, "content-type") || "").toLowerCase();
+  const isFormSubmit = contentType.includes("application/x-www-form-urlencoded");
+
   let rawBody: unknown = await readBody(event);
   if (typeof rawBody === "string") {
-    try {
-      rawBody = JSON.parse(rawBody);
-    } catch {
-      // Keep string so safeParse returns clean 400
+    const trimmed = rawBody.trim();
+    if (trimmed.startsWith("{")) {
+      try {
+        rawBody = JSON.parse(trimmed);
+      } catch {
+        // Keep string so safeParse returns clean 400
+      }
+    } else if (trimmed.length > 0) {
+      rawBody = Object.fromEntries(new URLSearchParams(trimmed));
     }
   }
   const parsed = verifySchema.safeParse(rawBody);
   if (!parsed.success) {
+    if (isFormSubmit) {
+      return sendRedirect(event, "/admin/verify?error=invalid", 303);
+    }
     const userMessage = "Virheellinen vahvistuskoodi.";
     throw createError({
       statusCode: 400,
@@ -46,6 +57,9 @@ export default defineEventHandler(async (event) => {
 
   const email = await consumeMagicLoginToken(parsed.data.token);
   if (!email) {
+    if (isFormSubmit) {
+      return sendRedirect(event, "/admin/verify?error=invalid", 303);
+    }
     const userMessage = "Kirjautumislinkki on vanhentunut tai jo käytetty.";
     throw createError({
       statusCode: 401,
@@ -56,6 +70,9 @@ export default defineEventHandler(async (event) => {
   }
 
   setAdminSessionCookie(event, email, config);
+  if (isFormSubmit) {
+    return sendRedirect(event, "/admin", 303);
+  }
   return {
     authenticated: true,
     email,

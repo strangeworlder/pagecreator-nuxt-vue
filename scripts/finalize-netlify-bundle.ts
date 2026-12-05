@@ -225,6 +225,10 @@ ${configBlock}
 }
 
 function main(): void {
+  const distDir = path.join(process.cwd(), "dist");
+  fs.rmSync(path.join(distDir, "admin"), { recursive: true, force: true });
+  fs.rmSync(path.join(distDir, "admin.html"), { recursive: true, force: true });
+
   const serverDir = path.join(process.cwd(), ".netlify", "functions-internal", "server");
   if (!fs.existsSync(serverDir)) {
     return;

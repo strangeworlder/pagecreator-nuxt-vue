@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import type { PublicActor, PublicPost, PublicReply } from "~/types/fediverse";
 
 useHead({
@@ -50,8 +50,18 @@ interface UploadedMediaDraft {
   altText: string;
 }
 
-const { data: sessionData, refresh: refreshSession } =
-  await useFetch<SessionState>("/api/admin/auth/session");
+const { data: sessionData, refresh: refreshSession } = await useFetch<SessionState>(
+  "/api/admin/auth/session",
+  {
+    headers: useRequestHeaders(["cookie"]),
+  },
+);
+
+onMounted(() => {
+  if (!isAuthenticated.value) {
+    void refreshSession();
+  }
+});
 
 const isAuthenticated = computed(() => Boolean(sessionData.value?.authenticated));
 const activeTab = ref<"compose" | "inbox" | "articles" | "profiles">("compose");

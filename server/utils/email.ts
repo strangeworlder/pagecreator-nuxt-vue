@@ -28,7 +28,7 @@ export function resolveEmailConfig(): EmailConfig {
     ),
     adminEmail: stripOuterQuotes(readServerEnv("NUXT_ADMIN_EMAIL")).toLowerCase(),
     siteUrl: stripOuterQuotes(
-      readServerEnv("NUXT_PUBLIC_SITE_URL") || "http://localhost:3000",
+      readServerEnv("NUXT_PUBLIC_SITE_URL") || readServerEnv("URL") || "http://localhost:3000",
     ).replace(/\/$/, ""),
   };
 }

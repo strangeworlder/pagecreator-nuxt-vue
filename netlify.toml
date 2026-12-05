@@ -10,6 +10,7 @@
   NODE_VERSION = "22"
   NODE_ENV = "production"
   NUXT_PUBLIC_DEFAULT_LOCALE = "fi"
+  NUXT_PUBLIC_SITE_URL = "https://gogam.eu"
   NUXT_PUBLIC_STATIC_HOSTING = "0"
   NUXT_PUBLIC_DISABLE_FRESHNESS = "0"
   PNPM_FLAGS = "--config.node-linker=hoisted --no-frozen-lockfile"

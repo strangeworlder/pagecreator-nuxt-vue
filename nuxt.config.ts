@@ -187,7 +187,7 @@ export default {
       // Don't fail the whole build on missing content during prerender
       failOnError: false,
       // Avoid trying to prerender Nuxt Content API query endpoints or dynamic Fediverse/Admin routes
-      ignore: ["/api/**", "/ap/**", "/.well-known/**", "/admin/**", "/@**"],
+      ignore: ["/api", "/ap", "/.well-known", "/admin", "/@"],
     },
     serverAssets: [
       {
@@ -227,6 +227,7 @@ export default {
     "/ap/**": { cache: false, isr: false, cors: true },
     "/.well-known/**": { cache: false, isr: false, cors: true },
     "/admin": {
+      prerender: false,
       cache: false,
       isr: false,
       headers: {
@@ -235,6 +236,7 @@ export default {
       },
     },
     "/admin/**": {
+      prerender: false,
       cache: false,
       isr: false,
       headers: {
@@ -242,10 +244,10 @@ export default {
         "Cache-Control": "no-store, no-cache, must-revalidate",
       },
     },
-    "/@petri": { isr: 60 },
-    "/@petri/**": { isr: 60 },
-    "/@gogam": { isr: 60 },
-    "/@gogam/**": { isr: 60 },
+    "/@petri": { prerender: false, isr: 60 },
+    "/@petri/**": { prerender: false, isr: 60 },
+    "/@gogam": { prerender: false, isr: 60 },
+    "/@gogam/**": { prerender: false, isr: 60 },
     // "/api/image": { cache: { maxAge: 300, swr: 300 } },
   },
 

@@ -265,11 +265,49 @@ async function removePost(postId: string): Promise<void> {
   await loadDashboardData();
 }
 
-// Inbox moderation & inline reply
+// Inbox moderation, URL import & inline reply
 const activeReplyTargetId = ref<string | null>(null);
 const inlineReplyText = ref("");
 const inlineReplyActor = ref<"petri" | "gogam">("petri");
 const inlineReplyLang = ref<"fi" | "en">("fi");
+const importReplyUrl = ref("");
+const importingReply = ref(false);
+
+function resolvePostHandle(postId: string): "petri" | "gogam" {
+  return recentPosts.value.find((p) => p.id === postId)?.actorHandle ?? "petri";
+}
+
+async function importReplyByUrl(): Promise<void> {
+  const url = importReplyUrl.value.trim();
+  if (!url) return;
+  importingReply.value = true;
+  statusNotice.value = "";
+  try {
+    await $fetch("/api/admin/inbox/import", {
+      method: "POST",
+      body: { url },
+    });
+    importReplyUrl.value = "";
+    inboxStatusFilter.value = "approved";
+    statusNotice.value = "Vastaus tuotu ja hyväksytty sivustolle!";
+    await loadDashboardData();
+  } catch (err: unknown) {
+    const errData =
+      err && typeof err === "object" && "data" in err
+        ? (
+            err as {
+              data?: { userMessage?: string; message?: string; statusMessage?: string };
+            }
+          ).data
+        : undefined;
+    statusNotice.value =
+      errData?.userMessage ||
+      errData?.message ||
+      (err instanceof Error ? err.message : "Vastauksen tuonti epäonnistui.");
+  } finally {
+    importingReply.value = false;
+  }
+}
 
 async function moderateReply(
   replyId: string,
@@ -573,6 +611,25 @@ async function deleteBlock(id: string): Promise<void> {
 
       <!-- TAB 2: INBOX -->
       <section v-if="activeTab === 'inbox'" class="tab-section">
+        <BasePanel class="panel-box">
+          <h3>Tuo vastaus URL-osoitteella</h3>
+          <p class="muted">
+            Jos vastaus jäi saapumatta (esim. ennen korjausta lähetetty vastaus), liitä Mastodon-vastauksen suora osoite alle tuodaksesi ja hyväksyäksesi sen heti.
+          </p>
+          <form class="import-reply-row" @submit.prevent="importReplyByUrl">
+            <input
+              v-model="importReplyUrl"
+              type="url"
+              required
+              placeholder="https://mastodon.social/@tunnus/1234567890"
+              class="input import-reply-input"
+            />
+            <button type="submit" class="btn-primary" :disabled="importingReply">
+              {{ importingReply ? "Tuodaan..." : "Tuo ja hyväksy vastaus" }}
+            </button>
+          </form>
+        </BasePanel>
+
         <div class="inbox-filters">
           <button
             type="button"
@@ -609,7 +666,7 @@ async function deleteBlock(id: string): Promise<void> {
             <strong>{{ reply.authorName }}</strong>
             <code>{{ reply.authorHandle }}</code>
             <span class="muted">{{ new Date(reply.publishedAt).toLocaleString('fi-FI') }}</span>
-            <NuxtLink :to="`/@petri/${reply.rootPostId}`" class="link-btn">
+            <NuxtLink :to="`/@${resolvePostHandle(reply.rootPostId)}/${reply.rootPostId}`" class="link-btn">
               Ketjuun →
             </NuxtLink>
           </div>
@@ -896,6 +953,17 @@ async function deleteBlock(id: string): Promise<void> {
   flex-wrap: wrap;
   gap: var(--space-sm);
   margin-bottom: var(--space-md);
+}
+
+.import-reply-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.import-reply-input {
+  flex: 1 1 280px;
 }
 
 .checkbox-row {

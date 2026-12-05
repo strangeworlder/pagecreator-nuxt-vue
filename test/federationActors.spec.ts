@@ -245,4 +245,88 @@ describe("ActivityPub Federation endpoints", () => {
       ),
     ).toBe(true);
   });
+
+  it("accepts Create(Note) reply on shared /ap/inbox using signed Authorized Fetch", async () => {
+    const store = (await import("../server/utils/fediverseStore")).getFediverseStore();
+    await store.createPost({
+      id: "postabc",
+      actorHandle: "petri",
+      contentMarkdown: "Hi",
+      contentHtml: "<p>Hi</p>",
+      lang: "en",
+      tags: [],
+      mentions: [],
+    });
+
+    const signedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const req = input instanceof Request ? input : new Request(input, init);
+        const hasSig = Boolean(req.headers.get("signature") || req.headers.get("signature-input"));
+        if (req.url === "https://mastodon.social/users/mainuser") {
+          if (!hasSig) {
+            return new Response("Unauthorized", { status: 401 });
+          }
+          signedUrls.push(req.url);
+          return new Response(
+            JSON.stringify({
+              "@context": "https://www.w3.org/ns/activitystreams",
+              id: "https://mastodon.social/users/mainuser",
+              type: "Person",
+              preferredUsername: "mainuser",
+              name: "Main User",
+              url: "https://mastodon.social/@mainuser",
+              inbox: "https://mastodon.social/users/mainuser/inbox",
+            }),
+            { status: 200, headers: { "content-type": "application/activity+json" } },
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      }),
+    );
+
+    const outboundQueue = new InProcessMessageQueue();
+    const testFederation = createAppFederation({
+      kv: new MemoryKvStore(),
+      queue: { outbox: outboundQueue, fanout: outboundQueue },
+      origin: "https://gogam.eu",
+      manuallyStartQueue: true,
+      skipSignatureVerification: true,
+      allowPrivateAddress: true,
+    });
+
+    const replyRes = await testFederation.fetch(
+      new Request("https://gogam.eu/ap/inbox", {
+        method: "POST",
+        headers: { "content-type": "application/activity+json" },
+        body: JSON.stringify({
+          "@context": "https://www.w3.org/ns/activitystreams",
+          id: "https://mastodon.social/users/mainuser/statuses/111/activity",
+          type: "Create",
+          actor: "https://mastodon.social/users/mainuser",
+          object: {
+            id: "https://mastodon.social/users/mainuser/statuses/111",
+            type: "Note",
+            inReplyTo: "https://gogam.eu/ap/posts/postabc",
+            attributedTo: "https://mastodon.social/users/mainuser",
+            url: "https://mastodon.social/@mainuser/111",
+            content: "<p>Reply from main account!</p>",
+          },
+        }),
+      }),
+      { contextData: undefined },
+    );
+
+    expect(replyRes.status).toBe(202);
+    expect(signedUrls).toContain("https://mastodon.social/users/mainuser");
+
+    const pending = await store.listInboxReplies("pending");
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.authorHandle).toBe("@mainuser@mastodon.social");
+    expect(pending[0]?.contentHtml).toContain("Reply from main account!");
+
+    const postAfter = await store.getPostById("postabc");
+    expect(postAfter?.totalReplyCount).toBe(1);
+  });
 });

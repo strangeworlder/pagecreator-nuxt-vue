@@ -50,6 +50,7 @@ import {
   type ActorRecord,
   type KeyAlgorithm,
   type PostWithMeta,
+  type ReplyRecord,
   getFediverseStore,
 } from "./utils/fediverseStore";
 import { sanitizeIncomingHtml } from "./utils/fediverseText";
@@ -162,8 +163,83 @@ function toAbsoluteUrl(urlOrPath: string, origin: string): URL {
 function extractPostIdFromUri(uri: URL | string | null | undefined): string | null {
   if (!uri) return null;
   const str = typeof uri === "string" ? uri : uri.href;
-  const match = str.match(/\/ap\/posts\/([a-zA-Z0-9_-]+)/);
+  const match = str.match(/\/(?:ap\/posts|@(?:petri|gogam))\/([a-zA-Z0-9_-]+)/i);
   return match?.[1] ?? null;
+}
+
+function buildFallbackAuthorMeta(authorUri: string): {
+  authorUri: string;
+  authorHandle: string;
+  authorName: string;
+  authorUrl: string;
+  authorAvatar: string | null;
+} {
+  let domain = "fediverse";
+  let username = "user";
+  try {
+    const parsed = new URL(authorUri);
+    domain = parsed.hostname;
+    const seg = parsed.pathname.split("/").filter(Boolean).pop();
+    if (seg) username = seg.replace(/^@/, "");
+  } catch {
+    // Keep defaults
+  }
+  return {
+    authorUri,
+    authorHandle: `@${username}@${domain}`,
+    authorName: username,
+    authorUrl: authorUri,
+    authorAvatar: null,
+  };
+}
+
+async function extractReplyAuthorMeta(
+  ctx: Context<void>,
+  actor: unknown,
+  fallbackUri: string,
+  documentLoader?: Context<void>["documentLoader"],
+): Promise<{
+  authorUri: string;
+  authorHandle: string;
+  authorName: string;
+  authorUrl: string;
+  authorAvatar: string | null;
+}> {
+  if (!isActor(actor) || !actor.id) {
+    return buildFallbackAuthorMeta(fallbackUri);
+  }
+  const authorUri = actor.id.href;
+  const domain = new URL(authorUri).hostname;
+  const username = actor.preferredUsername?.toString() || "user";
+  const authorHandle = `@${username}@${domain}`;
+  const authorName = actor.name?.toString() || username;
+  const authorRawUrl = actor.url;
+  const authorUrl =
+    typeof authorRawUrl === "string"
+      ? authorRawUrl
+      : authorRawUrl instanceof URL
+        ? authorRawUrl.href
+        : authorRawUrl?.href?.href || authorUri;
+
+  let authorAvatar: string | null = null;
+  try {
+    const icon = documentLoader
+      ? await actor.getIcon({ documentLoader })
+      : await actor.getIcon(ctx);
+    const iconUrl = icon?.url;
+    authorAvatar =
+      typeof iconUrl === "string" ? iconUrl : iconUrl instanceof URL ? iconUrl.href : null;
+  } catch {
+    // Non-fatal if remote avatar fetch fails
+  }
+
+  return {
+    authorUri,
+    authorHandle,
+    authorName,
+    authorUrl,
+    authorAvatar,
+  };
 }
 
 function buildTagUrl(origin: string, handle: ActorHandle, tag: string): URL {
@@ -553,6 +629,7 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
 
   federation
     .setInboxListeners("/ap/users/{identifier}/inbox", "/ap/inbox")
+    .setSharedKeyDispatcher(async (_ctx) => ({ identifier: "petri" }))
     .on(Follow, async (ctx, follow) => {
       const targetHandle =
         (ctx.recipient && isValidHandle(ctx.recipient) ? ctx.recipient : null) ??
@@ -572,11 +649,15 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
       const domain = new URL(followerUri).hostname;
       const preferredUsername = follower.preferredUsername?.toString() || "user";
       const followerHandle = `@${preferredUsername}@${domain}`;
-      const icon = await follower.getIcon();
-
-      const iconUrl = icon?.url;
-      const followerAvatar =
-        typeof iconUrl === "string" ? iconUrl : iconUrl instanceof URL ? iconUrl.href : null;
+      let followerAvatar: string | null = null;
+      try {
+        const icon = await follower.getIcon(ctx);
+        const iconUrl = icon?.url;
+        followerAvatar =
+          typeof iconUrl === "string" ? iconUrl : iconUrl instanceof URL ? iconUrl.href : null;
+      } catch {
+        // Non-fatal if follower icon fetch fails
+      }
 
       await store.addFollower({
         id: crypto.randomUUID(),
@@ -666,38 +747,30 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
       const actorUri = create.actorId?.href;
       if (!actorUri || (await store.isBlocked(actorUri))) return;
 
-      const obj = await create.getObject();
+      const obj = await create.getObject(ctx);
       if (!(obj instanceof Note) || !obj.id || !obj.replyTargetId) return;
 
       const parentUri = obj.replyTargetId.href;
       const rootPostId = await resolveRootPostForReply(parentUri);
       if (!rootPostId) return;
 
-      const author = await create.getActor(ctx);
-      if (!isActor(author) || !author.id) return;
-      const authorUri = author.id.href;
-      if (await store.isBlocked(authorUri)) return;
+      let author: unknown = null;
+      try {
+        author = await create.getActor(ctx);
+      } catch (err) {
+        console.warn(
+          "[fedify:reply] Failed to dereference reply author; using fallback metadata:",
+          err,
+        );
+      }
+      const authorMeta = await extractReplyAuthorMeta(ctx, author, actorUri);
+      if (await store.isBlocked(authorMeta.authorUri)) return;
 
-      const domain = new URL(authorUri).hostname;
-      const username = author.preferredUsername?.toString() || "user";
-      const authorHandle = `@${username}@${domain}`;
-      const authorName = author.name?.toString() || username;
-      const authorRawUrl = author.url;
-      const authorUrl =
-        typeof authorRawUrl === "string"
-          ? authorRawUrl
-          : authorRawUrl instanceof URL
-            ? authorRawUrl.href
-            : authorRawUrl?.href?.href || authorUri;
-      const icon = await author.getIcon();
-      const iconUrl = icon?.url;
-      const authorAvatar =
-        typeof iconUrl === "string" ? iconUrl : iconUrl instanceof URL ? iconUrl.href : null;
       const rawContent = obj.content?.toString() || "";
       const sanitizedHtml = sanitizeIncomingHtml(rawContent);
       if (!sanitizedHtml) return;
 
-      const isTrusted = await store.isTrustedActor(authorUri);
+      const isTrusted = await store.isTrustedActor(authorMeta.authorUri);
       const publishedAt = obj.published
         ? new Date(obj.published.epochMilliseconds).toISOString()
         : new Date().toISOString();
@@ -708,11 +781,7 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
         parentUri,
         noteUri: obj.id.href,
         activityUri: create.id?.href ?? null,
-        authorUri,
-        authorHandle,
-        authorName,
-        authorUrl,
-        authorAvatar,
+        ...authorMeta,
         contentHtml: sanitizedHtml,
         lang: null,
         status: isTrusted ? "approved" : "pending",
@@ -720,18 +789,22 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
         publishedAt,
       });
 
+      console.info(
+        `[fedify:reply] Stored reply from ${authorMeta.authorHandle} on post ${rootPostId} (${isTrusted ? "approved" : "pending"})`,
+      );
+
       await notifyIncomingReplyIfDue({
-        authorHandle,
-        authorName,
+        authorHandle: authorMeta.authorHandle,
+        authorName: authorMeta.authorName,
         rootPostId,
         snippet: stripHtmlToSnippet(sanitizedHtml),
       });
     })
-    .on(Update, async (_ctx, update) => {
+    .on(Update, async (ctx, update) => {
       const store = getFediverseStore();
       const actorUri = update.actorId?.href;
       if (!actorUri || (await store.isBlocked(actorUri))) return;
-      const obj = await update.getObject();
+      const obj = await update.getObject(ctx);
       if (!(obj instanceof Note) || !obj.id) return;
       const sanitized = sanitizeIncomingHtml(obj.content?.toString() || "");
       await store.updateReplyContentByNoteUri(obj.id.href, actorUri, sanitized);
@@ -761,4 +834,69 @@ export function getFederation(): Federation<void> {
 }
 
 export const federation = getFederation();
+
+export async function importRemoteReplyByUrl(rawUrl: string): Promise<ReplyRecord> {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(rawUrl.trim());
+  } catch {
+    throw new Error("Virheellinen vastauksen URL-osoite.");
+  }
+  if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+    throw new Error("URL-osoitteen täytyy käyttää http- tai https-protokollaa.");
+  }
+
+  const ctx = getFederation().createContext(new URL(`${resolveCanonicalSiteUrl()}/`), undefined);
+  const docLoader = await ctx.getDocumentLoader({ identifier: "petri" });
+  const lookedUp = await ctx.lookupObject(parsedUrl, { documentLoader: docLoader });
+
+  if (!(lookedUp instanceof Note) || !lookedUp.id || !lookedUp.replyTargetId) {
+    throw new Error("Osoitteesta ei löytynyt kelvollista ActivityPub-vastausviestiä (Note).");
+  }
+
+  const parentUri = lookedUp.replyTargetId.href;
+  const rootPostId = await resolveRootPostForReply(parentUri);
+  if (!rootPostId) {
+    throw new Error("Viesti ei ole vastaus mihinkään gogam.eu-julkaisuun.");
+  }
+
+  let author: unknown = null;
+  try {
+    author = await lookedUp.getAttribution({ documentLoader: docLoader });
+  } catch {
+    // Fall back to attributionId when remote author profile cannot be fetched
+  }
+  const fallbackUri = lookedUp.attributionId?.href || parsedUrl.href;
+  const authorMeta = await extractReplyAuthorMeta(ctx, author, fallbackUri, docLoader);
+
+  const sanitizedHtml = sanitizeIncomingHtml(lookedUp.content?.toString() || "");
+  if (!sanitizedHtml) {
+    throw new Error("Viestin sisältö oli tyhjä suodatuksen jälkeen.");
+  }
+
+  const store = getFediverseStore();
+  const publishedAt = lookedUp.published
+    ? new Date(lookedUp.published.epochMilliseconds).toISOString()
+    : new Date().toISOString();
+
+  const saved = await store.upsertReply({
+    id: crypto.randomUUID(),
+    rootPostId,
+    parentUri,
+    noteUri: lookedUp.id.href,
+    activityUri: null,
+    ...authorMeta,
+    contentHtml: sanitizedHtml,
+    lang: null,
+    status: "approved",
+    isOwnReply: false,
+    publishedAt,
+  });
+
+  if (saved.status !== "approved") {
+    return (await store.updateReplyStatus(saved.id, "approved")) ?? saved;
+  }
+  return saved;
+}
+
 export default federation;

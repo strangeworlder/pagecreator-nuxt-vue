@@ -82,11 +82,7 @@ const contentRoutes = Array.from(
 );
 export default {
   components: [{ path: "~/components", pathPrefix: false }],
-  modules: ["@nuxt/content", "@fedify/nuxt"],
-
-  fedify: {
-    federationModule: "~/server/federation",
-  },
+  modules: ["@nuxt/content"],
 
   hooks: {
     "pages:extend"(pages: Array<{ name?: string; path: string; file?: string }>) {

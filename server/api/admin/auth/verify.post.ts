@@ -16,9 +16,12 @@ export default defineEventHandler(async (event) => {
 
   const config = resolveAdminAuthConfig();
   if (!config.sessionSecret) {
+    const userMessage = "Istuntoavain (NUXT_SESSION_SECRET) puuttuu palvelinympäristöstä.";
     throw createError({
       statusCode: 503,
-      statusMessage: "Istuntoavain (NUXT_SESSION_SECRET) puuttuu palvelinympäristöstä.",
+      statusMessage: "Service Unavailable",
+      message: userMessage,
+      data: { userMessage },
     });
   }
 
@@ -32,14 +35,23 @@ export default defineEventHandler(async (event) => {
   }
   const parsed = verifySchema.safeParse(rawBody);
   if (!parsed.success) {
-    throw createError({ statusCode: 400, statusMessage: "Virheellinen vahvistuskoodi" });
+    const userMessage = "Virheellinen vahvistuskoodi.";
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Bad Request",
+      message: userMessage,
+      data: { userMessage },
+    });
   }
 
   const email = await consumeMagicLoginToken(parsed.data.token);
   if (!email) {
+    const userMessage = "Kirjautumislinkki on vanhentunut tai jo käytetty.";
     throw createError({
       statusCode: 401,
-      statusMessage: "Kirjautumislinkki on vanhentunut tai jo käytetty",
+      statusMessage: "Unauthorized",
+      message: userMessage,
+      data: { userMessage },
     });
   }
 

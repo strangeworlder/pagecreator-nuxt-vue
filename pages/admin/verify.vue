@@ -25,10 +25,15 @@ async function confirmLogin(): Promise<void> {
     });
     await navigateTo("/admin");
   } catch (err: unknown) {
-    const msg =
+    const errData =
       err && typeof err === "object" && "data" in err
-        ? String((err as { data?: { statusMessage?: string } }).data?.statusMessage || "")
-        : "";
+        ? (
+            err as {
+              data?: { userMessage?: string; message?: string; statusMessage?: string };
+            }
+          ).data
+        : undefined;
+    const msg = errData?.userMessage || errData?.message || errData?.statusMessage || "";
     errorMessage.value = msg || "Kirjautumislinkki on vanhentunut tai jo käytetty.";
   } finally {
     submitting.value = false;

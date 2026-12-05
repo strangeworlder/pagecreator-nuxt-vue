@@ -86,6 +86,11 @@ export default {
 
   hooks: {
     "pages:extend"(pages: Array<{ name?: string; path: string; file?: string }>) {
+      for (let i = pages.length - 1; i >= 0; i--) {
+        if (pages[i]?.name === "federation-profile" || pages[i]?.name === "federation-post") {
+          pages.splice(i, 1);
+        }
+      }
       pages.unshift(
         {
           name: "federation-post",
@@ -265,6 +270,9 @@ export default {
 
   // Using custom /api/i endpoint for transforms to avoid native deps
   content: {
+    experimental: {
+      sqliteConnector: "native",
+    },
     highlight: {
       theme: "github-dark",
     },

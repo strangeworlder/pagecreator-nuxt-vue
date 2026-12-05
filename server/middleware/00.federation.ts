@@ -1,4 +1,4 @@
-import { defineEventHandler, getRequestHeader, toWebRequest } from "h3";
+import { type H3Event, defineEventHandler, getRequestHeader, toWebRequest } from "h3";
 import { federation } from "../federation";
 
 const DUMMY_NOT_FOUND_RESPONSE = new Response("", { status: 404 });
@@ -22,6 +22,28 @@ function isFederationCandidate(pathname: string, acceptHeader: string): boolean 
   return false;
 }
 
+function buildFederationRequest(event: H3Event, pathname: string): Request {
+  const rawReq = toWebRequest(event);
+  const url = new URL(rawReq.url);
+  const xfProto = getRequestHeader(event, "x-forwarded-proto")?.split(",")[0]?.trim();
+  const xfHost = getRequestHeader(event, "x-forwarded-host")?.split(",")[0]?.trim();
+  if (xfProto === "https" || xfProto === "http") url.protocol = `${xfProto}:`;
+  if (xfHost) url.host = xfHost;
+
+  const actorAlias = pathname.match(/^\/@(petri|gogam)\/?$/i);
+  if (actorAlias?.[1]) {
+    url.pathname = `/ap/users/${actorAlias[1].toLowerCase()}`;
+  } else {
+    const postAlias = pathname.match(/^\/@(?:petri|gogam)\/([a-zA-Z0-9_-]+)\/?$/i);
+    if (postAlias?.[1]) {
+      url.pathname = `/ap/posts/${postAlias[1]}`;
+    }
+  }
+
+  if (url.href === rawReq.url) return rawReq;
+  return new Request(url.href, rawReq);
+}
+
 export default defineEventHandler(async (event) => {
   const pathname = (event.path || "/").split("?")[0] || "/";
   const accept = getRequestHeader(event, "accept") || "";
@@ -33,7 +55,7 @@ export default defineEventHandler(async (event) => {
   }
 
   let notAcceptableResponse: Response | null = null;
-  const webRequest = toWebRequest(event);
+  const webRequest = buildFederationRequest(event, pathname);
   const response = await federation.fetch(webRequest, {
     contextData: undefined,
     onNotFound: () => DUMMY_NOT_FOUND_RESPONSE,

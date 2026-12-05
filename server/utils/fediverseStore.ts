@@ -695,7 +695,8 @@ export class SqliteFediverseStore implements FediverseStore {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }
     const req = createRequire(import.meta.url);
-    const BetterSqlite3 = req("better-sqlite3") as typeof DatabaseType;
+    const sqlitePkg = ["better", "sqlite3"].join("-");
+    const BetterSqlite3 = req(sqlitePkg) as typeof DatabaseType;
     this.db = new BetterSqlite3(dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");

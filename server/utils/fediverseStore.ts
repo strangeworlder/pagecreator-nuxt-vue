@@ -1,6 +1,7 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import Database from "better-sqlite3";
+import type DatabaseType from "better-sqlite3";
 import type { Sql } from "postgres";
 import { getPostgresSql } from "./db";
 
@@ -686,14 +687,16 @@ CREATE TABLE IF NOT EXISTS ap_notification_state (
 `;
 
 export class SqliteFediverseStore implements FediverseStore {
-  private readonly db: InstanceType<typeof Database>;
+  private readonly db: InstanceType<typeof DatabaseType>;
   private initialized = false;
 
   constructor(dbPath: string) {
     if (dbPath !== ":memory:") {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }
-    this.db = new Database(dbPath);
+    const req = createRequire(import.meta.url);
+    const BetterSqlite3 = req("better-sqlite3") as typeof DatabaseType;
+    this.db = new BetterSqlite3(dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");
   }
@@ -1355,11 +1358,15 @@ export class SqliteFediverseStore implements FediverseStore {
 }
 
 export class PostgresFediverseStore implements FediverseStore {
-  private readonly sql: Sql;
+  private readonly fallbackSql: Sql;
   private initPromise: Promise<void> | null = null;
 
   constructor(sql: Sql) {
-    this.sql = sql;
+    this.fallbackSql = sql;
+  }
+
+  private get sql(): Sql {
+    return getPostgresSql() ?? this.fallbackSql;
   }
 
   async init(): Promise<void> {
@@ -1931,6 +1938,15 @@ export function getFediverseStore(): FediverseStore {
   if (pgSql) {
     cachedStore = new PostgresFediverseStore(pgSql);
     return cachedStore;
+  }
+
+  if (process.env.NETLIFY === "true") {
+    if (process.env.NITRO_PRERENDER === "true") {
+      return new SqliteFediverseStore(":memory:");
+    }
+    throw new Error(
+      "Netlify Database connection (NETLIFY_DB_URL) is not available in this Function context.",
+    );
   }
 
   const isTestEnv = process.env.VITEST === "true" || process.env.NODE_ENV === "test";

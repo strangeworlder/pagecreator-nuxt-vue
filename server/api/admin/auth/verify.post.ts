@@ -16,11 +16,21 @@ export default defineEventHandler(async (event) => {
 
   const config = resolveAdminAuthConfig();
   if (!config.sessionSecret) {
-    throw createError({ statusCode: 503, statusMessage: "Session secret is not configured" });
+    throw createError({
+      statusCode: 503,
+      statusMessage: "Istuntoavain (NUXT_SESSION_SECRET) puuttuu palvelinympäristöstä.",
+    });
   }
 
-  const body = await readBody(event);
-  const parsed = verifySchema.safeParse(body);
+  let rawBody: unknown = await readBody(event);
+  if (typeof rawBody === "string") {
+    try {
+      rawBody = JSON.parse(rawBody);
+    } catch {
+      // Keep string so safeParse returns clean 400
+    }
+  }
+  const parsed = verifySchema.safeParse(rawBody);
   if (!parsed.success) {
     throw createError({ statusCode: 400, statusMessage: "Virheellinen vahvistuskoodi" });
   }

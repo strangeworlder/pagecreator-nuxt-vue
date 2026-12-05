@@ -11,6 +11,7 @@ interface SessionState {
   authenticated: boolean;
   email: string | null;
   configured: boolean;
+  missingVars?: string[];
 }
 
 interface FollowerItem {
@@ -333,7 +334,14 @@ async function deleteBlock(id: string): Promise<void> {
       </p>
 
       <p v-if="sessionData && !sessionData.configured" class="notice-warn">
-        Huom: <code>NUXT_ADMIN_EMAIL</code>, <code>NUXT_ADMIN_PASSWORD</code> tai <code>NUXT_SESSION_SECRET</code> puuttuu palvelinympäristöstä.
+        Huom: palvelinympäristöstä puuttuu
+        <code v-if="sessionData.missingVars?.length">{{ sessionData.missingVars.join(", ") }}</code>
+        <template v-else>
+          <code>NUXT_ADMIN_EMAIL</code>, <code>NUXT_ADMIN_PASSWORD</code>,
+          <code>NUXT_SESSION_SECRET</code> tai <code>RESEND_API_KEY</code>
+        </template>
+        . Varmista Netlifyn Environment variables -asetuksissa, että muuttujilla on
+        <strong>Functions</strong>-scope päällä.
       </p>
 
       <form class="login-form" @submit.prevent="requestMagicLink">

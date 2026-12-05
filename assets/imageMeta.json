@@ -119,10 +119,6 @@
     "width": 4800,
     "height": 4500
   },
-  "/images/products/kantamaa/hahmoja.webp": {
-    "width": 2000,
-    "height": 1500
-  },
   "/images/products/hirviokirja/TDB-logo.webp": {
     "width": 338,
     "height": 538
@@ -174,6 +170,10 @@
   "/images/products/eevenkoto/background-full.webp": {
     "width": 1772,
     "height": 1772
+  },
+  "/images/products/kantamaa/hahmoja.webp": {
+    "width": 2000,
+    "height": 1500
   },
   "/images/spinskull.gif": {
     "width": 100,

@@ -18,11 +18,43 @@ export interface AdminSessionPayload {
   exp: number;
 }
 
+export function readServerEnv(key: string): string {
+  try {
+    const netlifyGlobal = globalThis as unknown as {
+      Netlify?: { env?: { get?: (k: string) => string | undefined } };
+    };
+    const fromNetlify = netlifyGlobal.Netlify?.env?.get?.(key);
+    if (typeof fromNetlify === "string" && fromNetlify.length > 0) {
+      return fromNetlify;
+    }
+  } catch {
+    // Ignore when Netlify.env is unavailable
+  }
+  const fromProcess = process.env[key];
+  return typeof fromProcess === "string" ? fromProcess : "";
+}
+
+function stripWrappingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export function resolveAdminAuthConfig(): AdminAuthConfig {
-  const adminEmail = (process.env.NUXT_ADMIN_EMAIL || "").trim().toLowerCase();
-  const adminPassword = process.env.NUXT_ADMIN_PASSWORD || "";
-  const sessionSecret = process.env.NUXT_SESSION_SECRET || "";
-  const siteUrl = (process.env.NUXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const adminEmail = stripWrappingQuotes(readServerEnv("NUXT_ADMIN_EMAIL")).toLowerCase();
+  const adminPassword = readServerEnv("NUXT_ADMIN_PASSWORD").replace(/[\r\n]+/g, "");
+  const sessionSecret = readServerEnv("NUXT_SESSION_SECRET")
+    .replace(/[\r\n]+/g, "")
+    .trim();
+  const siteUrl = stripWrappingQuotes(
+    readServerEnv("NUXT_PUBLIC_SITE_URL") || "http://localhost:3000",
+  ).replace(/\/$/, "");
   return {
     adminEmail,
     adminPassword,
@@ -48,8 +80,13 @@ export function verifyAdminCredentials(
   }
   const normalizedEmail = emailInput.trim().toLowerCase();
   const emailOk = timingSafeCompareStrings(normalizedEmail, config.adminEmail);
-  const passwordOk = timingSafeCompareStrings(passwordInput, config.adminPassword);
-  return emailOk && passwordOk;
+  const exactPasswordOk = timingSafeCompareStrings(passwordInput, config.adminPassword);
+  const trimmedConfigPassword = config.adminPassword.trim();
+  const trimmedPasswordOk =
+    trimmedConfigPassword.length > 0 &&
+    trimmedConfigPassword !== config.adminPassword &&
+    timingSafeCompareStrings(passwordInput.trim(), trimmedConfigPassword);
+  return emailOk && (exactPasswordOk || trimmedPasswordOk);
 }
 
 export function hashMagicToken(rawToken: string): string {
@@ -82,12 +119,17 @@ export async function consumeMagicLoginToken(rawToken: string): Promise<string |
   return record ? record.email : null;
 }
 
-export function signSessionPayload(payload: AdminSessionPayload, secret: string): string {
-  if (!secret || secret.length < 16) {
-    throw new Error("NUXT_SESSION_SECRET must be configured (at least 16 characters)");
+function deriveSessionSigningKey(secret: string): Buffer {
+  if (!secret || !secret.trim()) {
+    throw new Error("NUXT_SESSION_SECRET must be configured");
   }
+  return crypto.createHash("sha256").update(secret.trim()).digest();
+}
+
+export function signSessionPayload(payload: AdminSessionPayload, secret: string): string {
+  const key = deriveSessionSigningKey(secret);
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = crypto.createHmac("sha256", secret).update(encoded).digest("base64url");
+  const sig = crypto.createHmac("sha256", key).update(encoded).digest("base64url");
   return `${encoded}.${sig}`;
 }
 
@@ -95,13 +137,14 @@ export function verifySessionCookieValue(
   cookieValue: string | undefined,
   secret: string,
 ): AdminSessionPayload | null {
-  if (!cookieValue || !secret || secret.length < 16) return null;
+  if (!cookieValue || !secret || !secret.trim()) return null;
   const parts = cookieValue.split(".");
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   if (!encoded || !sig) return null;
 
-  const expectedSig = crypto.createHmac("sha256", secret).update(encoded).digest("base64url");
+  const key = deriveSessionSigningKey(secret);
+  const expectedSig = crypto.createHmac("sha256", key).update(encoded).digest("base64url");
   const sigBuf = Buffer.from(sig);
   const expectedBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expectedBuf.length) return null;
@@ -131,7 +174,7 @@ export function setAdminSessionCookie(
   const value = signSessionPayload(payload, config.sessionSecret);
   setCookie(event, ADMIN_SESSION_COOKIE, value, {
     httpOnly: true,
-    sameSite: "strict",
+    sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
@@ -141,7 +184,7 @@ export function setAdminSessionCookie(
 export function clearAdminSessionCookie(event: H3Event): void {
   deleteCookie(event, ADMIN_SESSION_COOKIE, {
     httpOnly: true,
-    sameSite: "strict",
+    sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
   });

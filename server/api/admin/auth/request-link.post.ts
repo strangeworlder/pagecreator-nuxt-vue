@@ -17,17 +17,31 @@ export default defineEventHandler(async (event) => {
   await enforceAuthRateLimit(event, "request-link", 5, 15);
 
   const config = resolveAdminAuthConfig();
-  if (!config.adminEmail || !config.adminPassword || !config.sessionSecret) {
+  const missing: string[] = [];
+  if (!config.adminEmail) missing.push("NUXT_ADMIN_EMAIL");
+  if (!config.adminPassword) missing.push("NUXT_ADMIN_PASSWORD");
+  if (!config.sessionSecret) missing.push("NUXT_SESSION_SECRET");
+  if (missing.length > 0) {
     throw createError({
       statusCode: 503,
-      statusMessage: "Admin credentials or session secret are not configured on the server",
+      statusMessage: `Palvelimen kirjautumisasetukset puuttuvat (${missing.join(", ")}). Tarkista Netlifyn Functions-ympäristömuuttujat.`,
     });
   }
 
-  const body = await readBody(event);
-  const parsed = requestSchema.safeParse(body);
+  let rawBody: unknown = await readBody(event);
+  if (typeof rawBody === "string") {
+    try {
+      rawBody = JSON.parse(rawBody);
+    } catch {
+      // Keep original string so safeParse returns a clean 400
+    }
+  }
+  const parsed = requestSchema.safeParse(rawBody);
   if (!parsed.success) {
-    throw createError({ statusCode: 400, statusMessage: "Invalid email or password format" });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Tarkista sähköpostiosoitteen ja salasanan muoto.",
+    });
   }
 
   const ok = verifyAdminCredentials(parsed.data.email, parsed.data.password, config);
@@ -39,7 +53,16 @@ export default defineEventHandler(async (event) => {
   const { rawToken } = await createMagicLoginToken(config.adminEmail, ip);
   const verifyUrl = `${config.siteUrl}/admin/verify?token=${encodeURIComponent(rawToken)}`;
 
-  await sendMagicLinkEmail(config.adminEmail, verifyUrl);
+  try {
+    await sendMagicLinkEmail(config.adminEmail, verifyUrl);
+  } catch (err) {
+    console.error("[admin:request-link] Failed to send magic link email via Resend:", err);
+    throw createError({
+      statusCode: 502,
+      statusMessage:
+        "Sähköpostin lähetys (Resend) epäonnistui — tarkista RESEND_API_KEY ja että NUXT_EMAIL_FROM-osoitteen verkkotunnus on vahvistettu Resendissä.",
+    });
+  }
 
   return {
     ok: true,

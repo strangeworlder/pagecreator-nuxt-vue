@@ -194,9 +194,6 @@ export default {
         dir: "content",
       },
     ],
-    externals: {
-      traceInclude: ["node_modules/better-sqlite3/**"],
-    },
   },
 
   routeRules: {
@@ -212,14 +209,38 @@ export default {
     "/fi/**": { isr: ISR_TTL },
     "/sv/**": { isr: ISR_TTL },
     "/**": { isr: ISR_TTL },
-    // Disable caching for dynamic binary responses to prevent hangs on large payloads
-    "/api/image": { cache: false },
+    // Disable caching for dynamic binary responses, admin auth, and Fediverse APIs
+    "/api/image": { cache: false, isr: false },
+    "/api/admin/**": {
+      cache: false,
+      isr: false,
+      headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
+    },
+    "/api/microblog/**": {
+      cache: false,
+      isr: false,
+    },
     "/api/**": { cache: { swr: API_STALE, maxAge: API_MAX_AGE } },
     "/ws": { cors: true, websocket: true },
     "/api/ws": { cors: true, websocket: true },
-    "/ap/**": { cache: false, cors: true },
-    "/.well-known/**": { cache: false, cors: true },
-    "/admin/**": { cache: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+    "/ap/**": { cache: false, isr: false, cors: true },
+    "/.well-known/**": { cache: false, isr: false, cors: true },
+    "/admin": {
+      cache: false,
+      isr: false,
+      headers: {
+        "X-Robots-Tag": "noindex, nofollow",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
+    },
+    "/admin/**": {
+      cache: false,
+      isr: false,
+      headers: {
+        "X-Robots-Tag": "noindex, nofollow",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
+    },
     "/@petri": { isr: 60 },
     "/@petri/**": { isr: 60 },
     "/@gogam": { isr: 60 },

@@ -1,3 +1,4 @@
+import { readServerEnv } from "./adminAuth";
 import { getFediverseStore } from "./fediverseStore";
 
 export interface EmailConfig {
@@ -7,12 +8,28 @@ export interface EmailConfig {
   siteUrl: string;
 }
 
+function stripOuterQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export function resolveEmailConfig(): EmailConfig {
   return {
-    resendApiKey: process.env.RESEND_API_KEY || "",
-    emailFrom: process.env.NUXT_EMAIL_FROM || "Gogam Admin <no-reply@gogam.eu>",
-    adminEmail: process.env.NUXT_ADMIN_EMAIL || "",
-    siteUrl: (process.env.NUXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""),
+    resendApiKey: readServerEnv("RESEND_API_KEY").trim(),
+    emailFrom: stripOuterQuotes(
+      readServerEnv("NUXT_EMAIL_FROM") || "Gogam Admin <no-reply@gogam.eu>",
+    ),
+    adminEmail: stripOuterQuotes(readServerEnv("NUXT_ADMIN_EMAIL")).toLowerCase(),
+    siteUrl: stripOuterQuotes(
+      readServerEnv("NUXT_PUBLIC_SITE_URL") || "http://localhost:3000",
+    ).replace(/\/$/, ""),
   };
 }
 

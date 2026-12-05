@@ -69,3 +69,7 @@ public/gen_images/
 # Nuxt Content caches
 content/.cache/
 
+# Local SQLite/temp artifacts
+tmp/
+
+

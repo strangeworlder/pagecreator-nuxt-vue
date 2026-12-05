@@ -1,5 +1,5 @@
 [build]
-  command = "corepack enable && corepack prepare pnpm@12.26.0 --activate && pnpm install --no-frozen-lockfile && pnpm exec tsx scripts/migrate-db.ts --if-configured && pnpm build"
+  command = "corepack enable && corepack prepare pnpm@12.26.0 --activate && pnpm install --config.node-linker=hoisted --no-frozen-lockfile && pnpm exec tsx scripts/migrate-db.ts --if-configured && pnpm build"
   publish = "dist"
   functions = "netlify/functions"
 
@@ -12,7 +12,7 @@
   NUXT_PUBLIC_DEFAULT_LOCALE = "fi"
   NUXT_PUBLIC_STATIC_HOSTING = "0"
   NUXT_PUBLIC_DISABLE_FRESHNESS = "0"
-  PNPM_FLAGS = "--no-frozen-lockfile"
+  PNPM_FLAGS = "--config.node-linker=hoisted --no-frozen-lockfile"
 
 # Headers for security and performance
 [[headers]]

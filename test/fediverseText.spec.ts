@@ -53,4 +53,23 @@ describe("fediverseText", () => {
     expect(clean).toContain('href="https://mastodontti.fi/@user"');
     expect(clean).toContain('rel="nofollow ugc noopener noreferrer"');
   });
+
+  it("blocks obfuscated javascript:/data: links, drops non-text container contents, filters classes, and balances tags", () => {
+    const crafted =
+      '<p>Ennen<style>body{display:none}</style><svg><script>alert(1)</script></svg><a href="java&#x0A;script:alert(1)">js</a><a href="&#106;avascript:alert(2)">dec</a><a href="data:text/html,hi">data</a><span class="h-card evil-cls"><a class="u-url hashtag bogus" href="https://gogam.eu/@petri">linkki</a></span><strong>auki';
+    const clean = sanitizeIncomingHtml(crafted);
+
+    expect(clean).not.toContain("display:none");
+    expect(clean).not.toContain("<style");
+    expect(clean).not.toContain("<svg");
+    expect(clean).not.toContain("<script");
+    expect(clean).not.toContain("javascript:");
+    expect(clean).not.toContain("data:");
+    expect(clean).not.toContain("evil-cls");
+    expect(clean).not.toContain("bogus");
+    expect(clean).toContain('class="h-card"');
+    expect(clean).toContain('class="u-url hashtag"');
+    expect(clean).toContain('href="https://gogam.eu/@petri"');
+    expect(clean).toContain("<strong>auki</strong></p>");
+  });
 });

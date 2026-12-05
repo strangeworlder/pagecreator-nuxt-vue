@@ -67,10 +67,6 @@
     "width": 1280,
     "height": 720
   },
-  "/images/products/kantamaa/hahmoja.webp": {
-    "width": 2000,
-    "height": 1500
-  },
   "/images/products/yojoenraivo/TDB-logo.webp": {
     "width": 338,
     "height": 538
@@ -122,6 +118,10 @@
   "/images/products/sulkavansointu/background-full.webp": {
     "width": 4800,
     "height": 4500
+  },
+  "/images/products/kantamaa/hahmoja.webp": {
+    "width": 2000,
+    "height": 1500
   },
   "/images/products/hirviokirja/TDB-logo.webp": {
     "width": 338,

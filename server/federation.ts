@@ -36,7 +36,6 @@ import {
 } from "@fedify/fedify/vocab";
 import { NetlifyMessageQueue } from "@fedify/netlify";
 import { PostgresKvStore } from "@fedify/postgres";
-import { AsyncWorkloadsClient } from "@netlify/async-workloads";
 import { Temporal } from "temporal-polyfill";
 import { getPostgresSql } from "./utils/db";
 import { notifyIncomingReplyIfDue } from "./utils/email";
@@ -48,6 +47,7 @@ import {
   getFediverseStore,
 } from "./utils/fediverseStore";
 import { sanitizeIncomingHtml } from "./utils/fediverseText";
+import { createLazyAsyncWorkloadsClient } from "./utils/netlifyAsyncWorkloads";
 
 function isValidHandle(value: string): value is ActorHandle {
   return value === "petri" || value === "gogam";
@@ -229,20 +229,23 @@ export interface AppFederationOptions {
 }
 
 export function createAppFederation(options: AppFederationOptions = {}): Federation<void> {
-  const pgSql = getPostgresSql();
+  const isPrerender = process.env.NITRO_PRERENDER === "true";
+  const pgSql = isPrerender ? null : getPostgresSql();
   const kv: KvStore = options.kv ?? (pgSql ? new PostgresKvStore(pgSql) : new MemoryKvStore());
 
-  const isNetlifyRuntime = process.env.NETLIFY === "true";
+  const isNetlifyRuntime = process.env.NETLIFY === "true" && !isPrerender;
   const queue: MessageQueue | undefined =
     options.queue ??
-    (isNetlifyRuntime
-      ? new NetlifyMessageQueue({
-          client: new AsyncWorkloadsClient(),
-          orderingKv: kv,
-        })
-      : new InProcessMessageQueue());
+    (isPrerender
+      ? undefined
+      : isNetlifyRuntime
+        ? new NetlifyMessageQueue({
+            client: createLazyAsyncWorkloadsClient(),
+            orderingKv: kv,
+          })
+        : new InProcessMessageQueue());
 
-  const manuallyStartQueue = options.manuallyStartQueue ?? isNetlifyRuntime;
+  const manuallyStartQueue = options.manuallyStartQueue ?? (isNetlifyRuntime || isPrerender);
   const origin = options.origin ?? resolveCanonicalOrigin();
 
   const federation = createFederation<void>({

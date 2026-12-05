@@ -5,6 +5,7 @@ import {
   createSqliteFediverseStore,
   setFediverseStoreForTesting,
 } from "../server/utils/fediverseStore";
+import { resolveNetlifyWorkloadBaseUrl } from "../server/utils/netlifyAsyncWorkloads";
 
 describe("ActivityPub Federation endpoints", () => {
   let federation: ReturnType<typeof createAppFederation>;
@@ -105,5 +106,44 @@ describe("ActivityPub Federation endpoints", () => {
     await store.addBlock("blk1", "domain", "spam.example", "Spam");
     expect(await store.isBlocked("https://spam.example/users/bot")).toBe(true);
     expect(await store.isBlocked("https://mastodontti.fi/users/petri")).toBe(false);
+  });
+
+  it("initializes cleanly when NETLIFY=true without Netlify.context.url (prerender and cold start)", () => {
+    const keys = [
+      "NETLIFY",
+      "NITRO_PRERENDER",
+      "CONTEXT",
+      "URL",
+      "DEPLOY_PRIME_URL",
+      "NUXT_PUBLIC_SITE_URL",
+    ] as const;
+    const saved = new Map<string, string | undefined>(keys.map((k) => [k, process.env[k]]));
+
+    try {
+      process.env.NETLIFY = "true";
+      process.env.NITRO_PRERENDER = "true";
+      expect(() => createAppFederation()).not.toThrow();
+
+      process.env.NITRO_PRERENDER = "false";
+      process.env.CONTEXT = "production";
+      process.env.URL = "https://gogam.eu/some-path";
+      expect(() => createAppFederation()).not.toThrow();
+      expect(resolveNetlifyWorkloadBaseUrl()).toBe("https://gogam.eu");
+
+      process.env.CONTEXT = "deploy-preview";
+      process.env.DEPLOY_PRIME_URL = "https://deploy-preview-42--gogam.netlify.app/foo";
+      expect(resolveNetlifyWorkloadBaseUrl()).toBe("https://deploy-preview-42--gogam.netlify.app");
+
+      Reflect.deleteProperty(process.env, "URL");
+      Reflect.deleteProperty(process.env, "DEPLOY_PRIME_URL");
+      Reflect.deleteProperty(process.env, "CONTEXT");
+      process.env.NUXT_PUBLIC_SITE_URL = "https://gogam.eu";
+      expect(resolveNetlifyWorkloadBaseUrl()).toBe("https://gogam.eu");
+    } finally {
+      for (const [key, value] of saved.entries()) {
+        if (value === undefined) Reflect.deleteProperty(process.env, key);
+        else process.env[key] = value;
+      }
+    }
   });
 });

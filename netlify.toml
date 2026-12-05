@@ -1,7 +1,10 @@
 [build]
-  command = "corepack enable && corepack prepare pnpm@12.26.0 --activate && pnpm install --no-frozen-lockfile && pnpm exec tsx scripts/generate-image-meta.ts && pnpm exec tsx scripts/migrate-db.ts --if-configured && pnpm build"
+  command = "corepack enable && corepack prepare pnpm@12.26.0 --activate && pnpm install --no-frozen-lockfile && pnpm exec tsx scripts/migrate-db.ts --if-configured && pnpm build"
   publish = "dist"
   functions = "netlify/functions"
+
+[functions]
+  external_node_modules = ["better-sqlite3", "sharp"]
 
 [build.environment]
   NODE_VERSION = "22"

@@ -12,11 +12,29 @@ export default defineEventHandler(async (event) => {
   const siteName = String(useRuntimeConfig(event).public.siteName || "Gogam");
 
   const newsPath = `/${lang}/${lang === "fi" ? "uutiset" : "news"}`;
-  const docs = await queryCollection(event, "content")
-    .where("path", "LIKE", `${newsPath}/%`)
-    .where("template", "=", "article")
+  const rawDocs = await queryCollection(event, "content")
+    .where("path", "LIKE", `/${lang}/%`)
     .order("datePublished", "DESC")
     .all();
+
+  const docs = rawDocs
+    .map((raw) => {
+      const rec = raw as unknown as Record<string, unknown>;
+      return rec.meta && typeof rec.meta === "object"
+        ? { ...rec, ...(rec.meta as Record<string, unknown>) }
+        : rec;
+    })
+    .filter((doc) => {
+      if (doc.noindex) return false;
+      if (doc.template === "news-list" || doc.template === "article-list") return false;
+      const p = String(doc.path || "");
+      return (
+        doc.template === "article" ||
+        p.includes("/news/") ||
+        p.includes("/uutiset/") ||
+        p.includes("/artikkelit/")
+      );
+    });
 
   const title = lang === "fi" ? `${siteName} Uutiset` : `${siteName} News`;
   const description =
@@ -38,9 +56,10 @@ export default defineEventHandler(async (event) => {
     const path = loc === "/" ? "" : loc.replace(/\/$/, "");
     const url = `${baseUrl.replace(/\/$/, "")}${path}`;
 
-    const date = doc.datePublished
-      ? new Date(doc.datePublished).toUTCString()
-      : new Date().toUTCString();
+    const date =
+      typeof doc.datePublished === "string" || doc.datePublished instanceof Date
+        ? new Date(doc.datePublished).toUTCString()
+        : new Date().toUTCString();
 
     const authorName =
       typeof doc.author === "string"
@@ -58,6 +77,14 @@ export default defineEventHandler(async (event) => {
 
     if (authorName) {
       xml += `      <author>no-reply@gogam.eu (${authorName})</author>\n`;
+    }
+
+    if (Array.isArray(doc.tags)) {
+      for (const tag of doc.tags) {
+        if (typeof tag === "string" && tag.trim()) {
+          xml += `      <category><![CDATA[${tag.trim()}]]></category>\n`;
+        }
+      }
     }
 
     xml += "    </item>\n";

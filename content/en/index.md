@@ -23,6 +23,7 @@ organization:
   sameAs:
     - 'https://instagram.com/gogam.eu'
     - 'https://gogameu.substack.com/'
+    - 'https://gogam.eu/@gogam'
   description: >-
     An indie tabletop roleplaying game brand and publishing house based in
     Finland.
@@ -291,6 +292,8 @@ Myrrys is the publisher of Legendoja & lohikäärmeitä, the most popular Finnis
 
 - [Petri Leinonen @ Medium](https://medium.com/@strangeworlder) — resource for mostly Fate-playing folk and those interested in the TDB-project.
 - [Gogameu @ Substack](https://gogameu.substack.com/) — resource for L&L interested folk, in Finnish.
+- [Petri Leinonen on the Fediverse (`@petri@gogam.eu`)](/@petri) — microblog and game design notes.
+- [Gogam on the Fediverse (`@gogam@gogam.eu`)](/@gogam) — official news and releases.
 
 Contact: p.leinonen@iki.fi
 

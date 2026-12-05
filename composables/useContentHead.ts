@@ -138,6 +138,27 @@ export function useCustomContentHead(
     if (description) meta.push({ name: "twitter:description", content: description });
     if (image) meta.push({ name: "twitter:image", content: image });
 
+    // Fediverse author attribution (Mastodon 4.3+)
+    const rawAuthor = doc.author;
+    const authorNameStr =
+      typeof rawAuthor === "string"
+        ? rawAuthor
+        : rawAuthor && typeof rawAuthor === "object" && "name" in rawAuthor
+          ? String((rawAuthor as { name?: unknown }).name || "")
+          : "";
+    const isPetriAuthor =
+      authorNameStr === "Petri Leinonen" ||
+      (!authorNameStr &&
+        (path.includes("petri-leinonen") ||
+          typeArray.includes("article") ||
+          typeArray.includes("Article")));
+    const isExternalAuthor = Boolean(authorNameStr) && authorNameStr !== "Petri Leinonen";
+    if (isPetriAuthor) {
+      meta.push({ name: "fediverse:creator", content: "@petri@gogam.eu" });
+    } else if (!isExternalAuthor) {
+      meta.push({ name: "fediverse:creator", content: "@gogam@gogam.eu" });
+    }
+
     // LINKS
     const link: { rel: string; href: string; hreflang?: string }[] = [];
     link.push({ rel: "canonical", href: url });

@@ -32,6 +32,9 @@ export default defineEventHandler(async (event) => {
     );
   }
 
+  urls.push(`<url><loc>${baseUrl.replace(/\/$/, "")}/@petri</loc></url>`);
+  urls.push(`<url><loc>${baseUrl.replace(/\/$/, "")}/@gogam</loc></url>`);
+
   const uniqueUrls = Array.from(new Set(urls));
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${uniqueUrls.join("")}</urlset>`;

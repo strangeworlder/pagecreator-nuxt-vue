@@ -25,6 +25,7 @@ organization:
   sameAs:
     - 'https://instagram.com/gogam.eu'
     - 'https://gogameu.substack.com/'
+    - 'https://gogam.eu/@gogam'
   description: Suomalainen indie-roolipelibrändi ja -kustantamo.
   founder:
     name: Petri Leinonen
@@ -293,6 +294,8 @@ Myrrys on Legendoja & lohikäärmeitä -pelin julkaisija. L&L on Suomen suositui
 
 - [Petri Leinonen @ Medium](https://medium.com/@strangeworlder) — resurssi lähinnä Fate-pelaajille ja TDB-projektista kiinnostuneille.
 - [Gogameu @ Substack](https://gogameu.substack.com/) — resurssi L&L pelaajille, suomeksi.
+- [Petri Leinonen Fediversessä (`@petri@gogam.eu`)](/@petri) — mikroblogi ja pelisuunnittelupäivitykset.
+- [Gogam Fediversessä (`@gogam@gogam.eu`)](/@gogam) — viralliset uutiset ja julkaisut.
 
 Yhteystiedot: p.leinonen@iki.fi
 

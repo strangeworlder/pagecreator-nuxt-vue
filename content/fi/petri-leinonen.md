@@ -28,6 +28,7 @@ author:
     - 'https://strangeworlder.medium.com/'
     - 'https://bsky.app/profile/strangeworlder.bsky.social'
     - 'https://www.threads.com/@gogam.eu'
+    - 'https://gogam.eu/@petri'
   knowsAbout:
     - 'https://www.wikidata.org/wiki/Q1643932'
     - 'https://www.wikidata.org/wiki/Q858057'
@@ -43,3 +44,5 @@ summary: >
 # Petri Leinonen
 
 Petri Leinonen on suomalainen roolipelisuunnittelija ja Gogamin perustaja, tunnettu peleistä kuten *Autot & Perhe* ja *Cyberpunk is Dead*. Hän on työskennellyt myös merkittäville julkaisijoille kuten Myrrys ja Ironspine Press.
+
+Seuraa mikroblogia ja keskustele Fediversessä: [@petri@gogam.eu](/@petri).

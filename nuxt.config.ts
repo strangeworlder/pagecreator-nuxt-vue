@@ -82,7 +82,28 @@ const contentRoutes = Array.from(
 );
 export default {
   components: [{ path: "~/components", pathPrefix: false }],
-  modules: ["@nuxt/content"],
+  modules: ["@nuxt/content", "@fedify/nuxt"],
+
+  fedify: {
+    federationModule: "~/server/federation",
+  },
+
+  hooks: {
+    "pages:extend"(pages: Array<{ name?: string; path: string; file?: string }>) {
+      pages.unshift(
+        {
+          name: "federation-post",
+          path: "/@:handle/:postId",
+          file: "~/pages/federation-post.vue",
+        },
+        {
+          name: "federation-profile",
+          path: "/@:handle",
+          file: "~/pages/federation-profile.vue",
+        },
+      );
+    },
+  },
 
   vue: {
     compilerOptions: {
@@ -140,6 +161,8 @@ export default {
           href: "https://gogam.eu/fi/rss.xml",
           hreflang: "fi",
         },
+        { rel: "me", href: "https://gogam.eu/@petri" },
+        { rel: "me", href: "https://gogam.eu/@gogam" },
       ],
     },
   },
@@ -162,8 +185,8 @@ export default {
       routes: contentRoutes,
       // Don't fail the whole build on missing content during prerender
       failOnError: false,
-      // Avoid trying to prerender Nuxt Content API query endpoints discovered by the crawler
-      ignore: ["/api/_content/**"],
+      // Avoid trying to prerender Nuxt Content API query endpoints or dynamic Fediverse/Admin routes
+      ignore: ["/api/**", "/ap/**", "/.well-known/**", "/admin/**", "/@**"],
     },
     serverAssets: [
       {
@@ -194,10 +217,23 @@ export default {
     "/api/**": { cache: { swr: API_STALE, maxAge: API_MAX_AGE } },
     "/ws": { cors: true, websocket: true },
     "/api/ws": { cors: true, websocket: true },
+    "/ap/**": { cache: false, cors: true },
+    "/.well-known/**": { cache: false, cors: true },
+    "/admin/**": { cache: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+    "/@petri": { isr: 60 },
+    "/@petri/**": { isr: 60 },
+    "/@gogam": { isr: 60 },
+    "/@gogam/**": { isr: 60 },
     // "/api/image": { cache: { maxAge: 300, swr: 300 } },
   },
 
   runtimeConfig: {
+    adminEmail: env.NUXT_ADMIN_EMAIL || "",
+    adminPassword: env.NUXT_ADMIN_PASSWORD || "",
+    sessionSecret: env.NUXT_SESSION_SECRET || "",
+    resendApiKey: env.RESEND_API_KEY || "",
+    emailFrom: env.NUXT_EMAIL_FROM || "Gogam Admin <no-reply@gogam.eu>",
+    databaseUrl: env.NETLIFY_DB_URL || env.DATABASE_URL || "",
     public: {
       siteUrl: env.NUXT_PUBLIC_SITE_URL || "http://localhost:3000",
       buildAt: env.BUILD_AT || new Date().toISOString(),

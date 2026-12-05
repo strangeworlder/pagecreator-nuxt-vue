@@ -13,13 +13,14 @@ export const PETRI_IDENTITY = {
     "https://www.threads.com/@gogam.eu",
     "https://www.youtube.com/@gogameu",
     "https://gogameu.substack.com/",
+    "https://gogam.eu/@petri",
   ],
 };
 
 export const GOGAM_IDENTITY = {
   "@id": "https://gogam.eu/#organization",
   name: "Gogam",
-  sameAs: ["https://www.youtube.com/@gogameu"],
+  sameAs: ["https://www.youtube.com/@gogameu", "https://gogam.eu/@gogam"],
 };
 
 export interface KnowledgeGraphOptions {
@@ -696,6 +697,165 @@ export function buildKnowledgeGraph(
   }
 
   graph.push(webPageNode);
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": graph,
+  };
+}
+
+export interface MicroblogGraphActorInput {
+  handle: "petri" | "gogam";
+  displayName: string;
+  summaryFi: string;
+  summaryEn: string;
+}
+
+export interface MicroblogGraphPostInput {
+  id: string;
+  actorHandle: "petri" | "gogam";
+  contentMarkdown: string;
+  lang: string;
+  publishedAt: string;
+  updatedAt?: string;
+  media?: Array<{
+    url: string;
+    width: number;
+    height: number;
+    altText?: string;
+  }>;
+}
+
+/**
+ * Builds Sovereign Graph JSON-LD for /@petri or /@gogam profile pages.
+ * Strictly emits Stub References (#petri / #organization) per schema.md Rule of Stubs.
+ */
+export function buildMicroblogProfileGraph(
+  actor: MicroblogGraphActorInput,
+  siteUrl = "https://gogam.eu",
+  siteName = "Gogam",
+): { "@context": string; "@graph": UnknownRecord[] } {
+  const baseUrl = siteUrl.endsWith("/") ? siteUrl.slice(0, -1) : siteUrl;
+  const pageUrl = `${baseUrl}/@${actor.handle}`;
+  const isPetri = actor.handle === "petri";
+
+  const mainEntityStub: UnknownRecord = isPetri
+    ? {
+        "@type": "Person",
+        "@id": `${baseUrl}/en/petri-leinonen#petri`,
+        name: PETRI_IDENTITY.name,
+      }
+    : {
+        "@type": "Organization",
+        "@id": `${baseUrl}/#organization`,
+        name: GOGAM_IDENTITY.name,
+      };
+
+  const graph: UnknownRecord[] = [
+    mainEntityStub,
+    {
+      "@type": "WebSite",
+      "@id": `${baseUrl}/#website`,
+      url: baseUrl,
+      name: siteName,
+      publisher: { "@id": `${baseUrl}/#organization` },
+    },
+    {
+      "@type": "CollectionPage",
+      "@id": `${pageUrl}#webpage`,
+      url: pageUrl,
+      name: `${actor.displayName} (@${actor.handle}@gogam.eu) - ${siteName}`,
+      description: actor.summaryFi || actor.summaryEn,
+      isPartOf: { "@id": `${baseUrl}/#website` },
+      mainEntity: { "@id": mainEntityStub["@id"] },
+      about: { "@id": mainEntityStub["@id"] },
+    },
+  ];
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": graph,
+  };
+}
+
+/**
+ * Builds Sovereign Graph JSON-LD for a single microblog post (/@handle/:postId).
+ * Emits SocialMediaPosting with strict Stub References and explicit ImageObject dimensions.
+ */
+export function buildMicroblogPostGraph(
+  post: MicroblogGraphPostInput,
+  actor: MicroblogGraphActorInput,
+  siteUrl = "https://gogam.eu",
+  siteName = "Gogam",
+): { "@context": string; "@graph": UnknownRecord[] } {
+  const baseUrl = siteUrl.endsWith("/") ? siteUrl.slice(0, -1) : siteUrl;
+  const postUrl = `${baseUrl}/@${post.actorHandle}/${post.id}`;
+  const postId = `${postUrl}#post`;
+  const webPageId = `${postUrl}#webpage`;
+
+  const orgStub: UnknownRecord = {
+    "@type": "Organization",
+    "@id": `${baseUrl}/#organization`,
+    name: GOGAM_IDENTITY.name,
+  };
+  const personStub: UnknownRecord = {
+    "@type": "Person",
+    "@id": `${baseUrl}/en/petri-leinonen#petri`,
+    name: PETRI_IDENTITY.name,
+  };
+
+  const authorRef = post.actorHandle === "petri" ? personStub : orgStub;
+
+  const plainBody = post.contentMarkdown
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`>#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const postingNode: UnknownRecord = {
+    "@type": "SocialMediaPosting",
+    "@id": postId,
+    url: postUrl,
+    headline: plainBody.length > 90 ? `${plainBody.slice(0, 87)}...` : plainBody,
+    articleBody: plainBody,
+    datePublished: post.publishedAt,
+    dateModified: post.updatedAt || post.publishedAt,
+    inLanguage: post.lang || "fi",
+    author: { "@id": authorRef["@id"], name: authorRef.name },
+    publisher: { "@id": orgStub["@id"], name: orgStub.name },
+    mainEntityOfPage: { "@id": webPageId },
+  };
+
+  if (post.media && post.media.length > 0) {
+    postingNode.image = post.media.map((m) => ({
+      "@type": "ImageObject",
+      url: m.url.startsWith("http") ? m.url : `${baseUrl}${ensureLeadingSlash(m.url)}`,
+      width: String(m.width),
+      height: String(m.height),
+      ...(m.altText ? { caption: m.altText } : {}),
+    }));
+  }
+
+  const graph: UnknownRecord[] = [
+    orgStub,
+    ...(post.actorHandle === "petri" ? [personStub] : []),
+    {
+      "@type": "WebSite",
+      "@id": `${baseUrl}/#website`,
+      url: baseUrl,
+      name: siteName,
+      publisher: { "@id": orgStub["@id"] },
+    },
+    postingNode,
+    {
+      "@type": "WebPage",
+      "@id": webPageId,
+      url: postUrl,
+      name: `${actor.displayName}: ${plainBody.slice(0, 60)} - ${siteName}`,
+      isPartOf: { "@id": `${baseUrl}/#website` },
+      mainEntity: { "@id": postId },
+    },
+  ];
 
   return {
     "@context": "https://schema.org",

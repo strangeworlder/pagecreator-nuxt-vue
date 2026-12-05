@@ -192,6 +192,8 @@ export const frontMatterSchema = z.object({
   canonical: z.string().optional(),
   llmPriority: z.number().min(0).max(1).optional(),
   llms_context: z.string().optional(),
+  federate: z.boolean().optional(),
+  fediverseNote: z.string().optional(),
   lastValidated: z.union([z.string(), z.date()]).optional(),
   facts: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
 

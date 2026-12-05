@@ -13,6 +13,7 @@ import BaseVideo from "~/components/atoms/BaseVideo.vue";
 import HeaderImage from "~/components/atoms/HeaderImage.vue";
 import ArticleHeader from "~/components/molecules/ArticleHeader.vue";
 import ArticleList from "~/components/molecules/ArticleList.vue";
+import FediverseThread from "~/components/molecules/FediverseThread.vue";
 import LatestArticles from "~/components/molecules/LatestArticles.vue";
 import LatestNews from "~/components/molecules/LatestNews.vue";
 import Navigation from "~/components/molecules/Navigation.vue";
@@ -38,6 +39,7 @@ import ProseThead from "~/components/prose/ProseThead.vue";
 import ProseTr from "~/components/prose/ProseTr.vue";
 import ProseUl from "~/components/prose/ProseUl.vue";
 import { useCustomContentHead } from "~/composables/useContentHead";
+import type { PublicPost, PublicReply } from "~/types/fediverse";
 import {
   buildNewsArticlePath,
   getLocaleFromPath,
@@ -157,6 +159,8 @@ const SCHEMA_ONLY_FIELDS = [
   "products",
   "games",
   "llms_context",
+  "federate",
+  "fediverseNote",
   "mentions",
   "quotes",
 ];
@@ -533,6 +537,30 @@ const archiveYear = computed<string | undefined>(() => {
   return typeof y === "string" ? y : undefined;
 });
 
+const articleCanonicalPath = computed<string>(() => {
+  const raw = (typeof data.value?.canonical === "string" && data.value.canonical) || route.path;
+  return raw === "/" ? "/" : raw.replace(/\/+$/, "");
+});
+
+const { data: articleFediverse } = await useAsyncData<{
+  post: PublicPost | null;
+  replies: PublicReply[];
+}>(
+  `article-fediverse:${articleCanonicalPath.value}`,
+  async () => {
+    if (!isArticleTemplate.value) return { post: null, replies: [] };
+    try {
+      return await $fetch<{ post: PublicPost | null; replies: PublicReply[] }>(
+        "/api/microblog/by-article",
+        { query: { path: articleCanonicalPath.value } },
+      );
+    } catch {
+      return { post: null, replies: [] };
+    }
+  },
+  { watch: [isArticleTemplate, articleCanonicalPath] },
+);
+
 if (import.meta.client) {
   watch(
     () => renderDoc.value?.productTheme,
@@ -597,6 +625,11 @@ if (import.meta.client) {
         </ContentRenderer>
         <NewsList v-if="isNewsListTemplate" :year="archiveYear" />
         <ArticleList v-if="isArticleListTemplate" :year="archiveYear" />
+        <FediverseThread
+          v-if="isArticleTemplate && articleFediverse?.post"
+          :post="articleFediverse.post"
+          :replies="articleFediverse.replies"
+        />
       </main>
       <aside v-if="useHeroLayout" class="image-column" :class="{ 'video-column': !!videoUrl }">
         <div v-if="videoUrl" class="video-wrapper">

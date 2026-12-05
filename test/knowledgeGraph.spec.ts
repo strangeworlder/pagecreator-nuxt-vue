@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { GOGAM_IDENTITY, PETRI_IDENTITY, buildKnowledgeGraph } from "../utils/knowledgeGraph";
+import {
+  GOGAM_IDENTITY,
+  PETRI_IDENTITY,
+  buildKnowledgeGraph,
+  buildMicroblogPostGraph,
+  buildMicroblogProfileGraph,
+} from "../utils/knowledgeGraph";
 
 const defaultOptions = {
   siteUrl: "https://gogam.eu",
@@ -207,5 +213,59 @@ describe("buildKnowledgeGraph", () => {
     expect(webPageNode?.mainEntity).toEqual({
       "@id": "https://gogam.eu/fi/2026/09/24/kantamaan-seikkailut#article",
     });
+  });
+
+  it("builds CollectionPage JSON-LD with strict Stub Reference for /@petri", () => {
+    const graphResult = buildMicroblogProfileGraph({
+      handle: "petri",
+      displayName: "Petri Leinonen",
+      summaryFi: "Suomalainen pelisuunnittelija",
+      summaryEn: "Finnish game designer",
+    });
+    const nodes = graphResult["@graph"];
+    const personStub = nodes.find((n) => n["@type"] === "Person");
+    expect(personStub).toEqual({
+      "@type": "Person",
+      "@id": PETRI_IDENTITY["@id"],
+      name: "Petri Leinonen",
+    });
+    const collectionPage = nodes.find((n) => n["@type"] === "CollectionPage");
+    expect(collectionPage?.url).toBe("https://gogam.eu/@petri");
+  });
+
+  it("builds SocialMediaPosting JSON-LD with Stub References and ImageObject dimensions", () => {
+    const graphResult = buildMicroblogPostGraph(
+      {
+        id: "abc123",
+        actorHandle: "gogam",
+        contentMarkdown: "Uusi julkaisu Eevenkotoon!",
+        lang: "fi",
+        publishedAt: "2026-12-05T10:00:00.000Z",
+        media: [{ url: "/ap/media/pic.webp", width: 800, height: 600, altText: "Kansi" }],
+      },
+      {
+        handle: "gogam",
+        displayName: "Gogam",
+        summaryFi: "Kustantamo",
+        summaryEn: "Publisher",
+      },
+    );
+    const nodes = graphResult["@graph"];
+    const postNode = nodes.find((n) => n["@type"] === "SocialMediaPosting");
+    expect(postNode).toBeDefined();
+    expect(postNode?.author).toEqual({
+      "@id": GOGAM_IDENTITY["@id"],
+      name: "Gogam",
+    });
+    expect(postNode?.image).toEqual([
+      {
+        "@type": "ImageObject",
+        url: "https://gogam.eu/ap/media/pic.webp",
+        width: "800",
+        height: "600",
+        caption: "Kansi",
+      },
+    ]);
+    expect(nodes.some((n) => n["@type"] === "Review")).toBe(false);
   });
 });

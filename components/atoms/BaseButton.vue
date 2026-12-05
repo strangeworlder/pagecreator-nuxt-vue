@@ -49,7 +49,7 @@ const classes = computed(() =>
 </script>
 
 <template>
-  <button :type="type" :class="classes" :disabled="disabled" @click="(e) => emit('click', e)">
+  <button :type="type" :class="classes" :disabled="disabled" @click="emit('click', $event)">
     <slot />
   </button>
 </template>

@@ -18,6 +18,16 @@ describe("frontMatterSchema", () => {
     expect(res.success).toBe(false);
   });
 
+  it("accepts federate and fediverseNote fields in strict mode", () => {
+    const res = strictFrontMatterSchema.safeParse({
+      title: "Uutinen",
+      description: "Kuvaus",
+      federate: true,
+      fediverseNote: "Lyhyt Fediverse-saateteksti",
+    });
+    expect(res.success).toBe(true);
+  });
+
   it("rejects unknown front-matter properties in strict mode", () => {
     const res = strictFrontMatterSchema.safeParse({
       title: "t",

@@ -7,10 +7,6 @@
     "width": 1000,
     "height": 384
   },
-  "/images/cowboy.jpg": {
-    "width": 3510,
-    "height": 6240
-  },
   "/images/a-particular-group-of-corvids-cover.jpg": {
     "width": 1000,
     "height": 750
@@ -67,10 +63,6 @@
     "width": 1772,
     "height": 642
   },
-  "/images/test-troll.webp": {
-    "width": 1024,
-    "height": 1536
-  },
   "/images/rajatiloja/raja-1.webp": {
     "width": 1280,
     "height": 720
@@ -78,6 +70,30 @@
   "/images/products/kantamaa/hahmoja.webp": {
     "width": 2000,
     "height": 1500
+  },
+  "/images/products/yojoenraivo/TDB-logo.webp": {
+    "width": 338,
+    "height": 538
+  },
+  "/images/products/yojoenraivo/morko.webp": {
+    "width": 1280,
+    "height": 939
+  },
+  "/images/products/yojoenraivo/logo.webp": {
+    "width": 1256,
+    "height": 1114
+  },
+  "/images/products/yojoenraivo/kansi.webp": {
+    "width": 1240,
+    "height": 1624
+  },
+  "/images/products/yojoenraivo/background.webp": {
+    "width": 842,
+    "height": 1920
+  },
+  "/images/products/yojoenraivo/background-full.webp": {
+    "width": 4800,
+    "height": 4500
   },
   "/images/products/sulkavansointu/TDB-logo.webp": {
     "width": 338,
@@ -107,54 +123,6 @@
     "width": 4800,
     "height": 4500
   },
-  "/images/products/yojoenraivo/TDB-logo.webp": {
-    "width": 338,
-    "height": 538
-  },
-  "/images/products/yojoenraivo/morko.webp": {
-    "width": 1280,
-    "height": 939
-  },
-  "/images/products/yojoenraivo/logo.webp": {
-    "width": 1256,
-    "height": 1114
-  },
-  "/images/products/yojoenraivo/kansi.webp": {
-    "width": 1240,
-    "height": 1624
-  },
-  "/images/products/yojoenraivo/background.webp": {
-    "width": 842,
-    "height": 1920
-  },
-  "/images/products/yojoenraivo/background-full.webp": {
-    "width": 4800,
-    "height": 4500
-  },
-  "/images/products/eevenkoto/side-logo.webp": {
-    "width": 338,
-    "height": 538
-  },
-  "/images/products/eevenkoto/logo.webp": {
-    "width": 1081,
-    "height": 402
-  },
-  "/images/products/eevenkoto/kuvitus.webp": {
-    "width": 1596,
-    "height": 654
-  },
-  "/images/products/eevenkoto/kansi.webp": {
-    "width": 1240,
-    "height": 1754
-  },
-  "/images/products/eevenkoto/background.webp": {
-    "width": 1813,
-    "height": 1813
-  },
-  "/images/products/eevenkoto/background-full.webp": {
-    "width": 1772,
-    "height": 1772
-  },
   "/images/products/hirviokirja/TDB-logo.webp": {
     "width": 338,
     "height": 538
@@ -182,6 +150,30 @@
   "/images/products/hirviokirja/background-full.webp": {
     "width": 4800,
     "height": 4500
+  },
+  "/images/products/eevenkoto/side-logo.webp": {
+    "width": 338,
+    "height": 538
+  },
+  "/images/products/eevenkoto/logo.webp": {
+    "width": 1081,
+    "height": 402
+  },
+  "/images/products/eevenkoto/kuvitus.webp": {
+    "width": 1596,
+    "height": 654
+  },
+  "/images/products/eevenkoto/kansi.webp": {
+    "width": 1240,
+    "height": 1754
+  },
+  "/images/products/eevenkoto/background.webp": {
+    "width": 1813,
+    "height": 1813
+  },
+  "/images/products/eevenkoto/background-full.webp": {
+    "width": 1772,
+    "height": 1772
   },
   "/images/spinskull.gif": {
     "width": 100,

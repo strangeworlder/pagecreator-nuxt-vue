@@ -27,6 +27,7 @@ author:
     - 'https://strangeworlder.medium.com/'
     - 'https://bsky.app/profile/strangeworlder.bsky.social'
     - 'https://www.threads.com/@gogam.eu'
+    - 'https://gogam.eu/@petri'
   knowsAbout:
     - 'https://www.wikidata.org/wiki/Q1643932'
     - 'https://www.wikidata.org/wiki/Q858057'
@@ -40,3 +41,5 @@ summary: |
 # Petri Leinonen
 
 Petri Leinonen is a Finnish TTRPG designer and founder of Gogam, known for games like *Cars & Family* and *Cyberpunk is Dead*. He has also worked with major publishers like Myrrys and Ironspine Press.
+
+Follow the microblog and join the conversation on the Fediverse: [@petri@gogam.eu](/@petri).

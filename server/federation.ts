@@ -2,8 +2,12 @@ import {
   type ActorKeyPair,
   type Context,
   type Federation,
+  type FederationQueueOptions,
   InProcessMessageQueue,
+  type KvKey,
   type KvStore,
+  type KvStoreListEntry,
+  type KvStoreSetOptions,
   MemoryKvStore,
   type MessageQueue,
   createFederation,
@@ -36,7 +40,9 @@ import {
 } from "@fedify/fedify/vocab";
 import { NetlifyMessageQueue } from "@fedify/netlify";
 import { PostgresKvStore } from "@fedify/postgres";
+import type { Sql } from "postgres";
 import { Temporal } from "temporal-polyfill";
+import { readServerEnv } from "./utils/adminAuth";
 import { getPostgresSql } from "./utils/db";
 import { notifyIncomingReplyIfDue } from "./utils/email";
 import {
@@ -53,13 +59,95 @@ function isValidHandle(value: string): value is ActorHandle {
   return value === "petri" || value === "gogam";
 }
 
+export function isNetlifyServerlessRuntime(): boolean {
+  const g = globalThis as unknown as { Netlify?: unknown };
+  return Boolean(
+    g.Netlify || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY === "true",
+  );
+}
+
+export function resolveCanonicalSiteUrl(): string {
+  const raw = (
+    readServerEnv("NUXT_PUBLIC_SITE_URL") ||
+    readServerEnv("URL") ||
+    (isNetlifyServerlessRuntime() ? "https://gogam.eu" : "http://localhost:3000")
+  )
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .replace(/\/$/, "");
+  return raw || "https://gogam.eu";
+}
+
 function resolveCanonicalOrigin(): string | undefined {
-  const configured = (process.env.NUXT_PUBLIC_SITE_URL || "").trim();
-  if (!configured) return undefined;
-  if (configured.startsWith("https://")) {
-    return new URL(configured).origin;
+  const configured = resolveCanonicalSiteUrl();
+  try {
+    const parsed = new URL(configured);
+    if (parsed.protocol === "https:") {
+      return parsed.origin;
+    }
+  } catch {
+    // Ignore malformed origin URL
   }
   return undefined;
+}
+
+function createDynamicKvStore(): KvStore {
+  const memoryFallback = new MemoryKvStore();
+  let cachedSql: Sql | null = null;
+  let cachedPgStore: PostgresKvStore | null = null;
+
+  const resolveKv = (): KvStore => {
+    const sql = getPostgresSql();
+    if (!sql) return memoryFallback;
+    if (cachedSql !== sql || !cachedPgStore) {
+      cachedSql = sql;
+      cachedPgStore = new PostgresKvStore(sql);
+    }
+    return cachedPgStore;
+  };
+
+  return {
+    get: <T = unknown>(key: KvKey) => resolveKv().get<T>(key),
+    set: (key: KvKey, value: unknown, options?: KvStoreSetOptions) =>
+      resolveKv().set(key, value, options),
+    delete: (key: KvKey) => resolveKv().delete(key),
+    cas: async (
+      key: KvKey,
+      expectedValue: unknown,
+      newValue: unknown,
+      options?: KvStoreSetOptions,
+    ) => {
+      const target = resolveKv();
+      if (target.cas) {
+        return target.cas(key, expectedValue, newValue, options);
+      }
+      return false;
+    },
+    async *list(prefix?: KvKey): AsyncIterable<KvStoreListEntry> {
+      const target = resolveKv();
+      if (target.list) {
+        yield* target.list(prefix);
+      }
+    },
+  };
+}
+
+function resolveTargetActorFromObjectUri(
+  ctx: Context<void>,
+  uri: URL | null | undefined,
+): ActorHandle | null {
+  if (!uri) return null;
+  try {
+    const parsed = ctx.parseUri(uri);
+    if (parsed?.type === "actor" && isValidHandle(parsed.identifier)) {
+      return parsed.identifier;
+    }
+  } catch {
+    // Fall back to pathname matching when host or template differs
+  }
+  const match = uri.pathname.match(/^\/(?:ap\/users\/|@)(petri|gogam)\/?$/i);
+  const candidate = match?.[1]?.toLowerCase();
+  return candidate && isValidHandle(candidate) ? candidate : null;
 }
 
 function toAbsoluteUrl(urlOrPath: string, origin: string): URL {
@@ -223,27 +311,35 @@ function stripHtmlToSnippet(html: string, maxLength = 240): string {
 
 export interface AppFederationOptions {
   kv?: KvStore;
-  queue?: MessageQueue;
+  queue?: MessageQueue | FederationQueueOptions;
   origin?: string;
   manuallyStartQueue?: boolean;
+  skipSignatureVerification?: boolean;
+  allowPrivateAddress?: boolean;
 }
 
 export function createAppFederation(options: AppFederationOptions = {}): Federation<void> {
   const isPrerender = process.env.NITRO_PRERENDER === "true";
-  const pgSql = isPrerender ? null : getPostgresSql();
-  const kv: KvStore = options.kv ?? (pgSql ? new PostgresKvStore(pgSql) : new MemoryKvStore());
+  const kv: KvStore = options.kv ?? (isPrerender ? new MemoryKvStore() : createDynamicKvStore());
 
-  const isNetlifyRuntime = process.env.NETLIFY === "true" && !isPrerender;
-  const queue: MessageQueue | undefined =
-    options.queue ??
-    (isPrerender
-      ? undefined
-      : isNetlifyRuntime
-        ? new NetlifyMessageQueue({
-            client: createLazyAsyncWorkloadsClient(),
-            orderingKv: kv,
-          })
-        : new InProcessMessageQueue());
+  const isNetlifyRuntime = isNetlifyServerlessRuntime() && !isPrerender;
+  let queue: MessageQueue | FederationQueueOptions | undefined;
+  if (options.queue) {
+    queue = options.queue;
+  } else if (!isPrerender) {
+    const outboundQueue: MessageQueue = isNetlifyRuntime
+      ? new NetlifyMessageQueue({
+          client: createLazyAsyncWorkloadsClient(),
+          orderingKv: kv,
+        })
+      : new InProcessMessageQueue();
+    // Keep inbox synchronous (`inbox: undefined`) so Follow/Reply/Reaction activities
+    // complete inside the request lifecycle rather than waiting on background queues.
+    queue = {
+      outbox: outboundQueue,
+      fanout: outboundQueue,
+    };
+  }
 
   const manuallyStartQueue = options.manuallyStartQueue ?? (isNetlifyRuntime || isPrerender);
   const origin = options.origin ?? resolveCanonicalOrigin();
@@ -253,6 +349,12 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
     queue,
     manuallyStartQueue,
     ...(origin ? { origin } : {}),
+    ...(options.skipSignatureVerification !== undefined
+      ? { skipSignatureVerification: options.skipSignatureVerification }
+      : {}),
+    ...(options.allowPrivateAddress !== undefined
+      ? { allowPrivateAddress: options.allowPrivateAddress }
+      : {}),
   });
 
   federation
@@ -452,8 +554,10 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
   federation
     .setInboxListeners("/ap/users/{identifier}/inbox", "/ap/inbox")
     .on(Follow, async (ctx, follow) => {
-      const targetHandle = ctx.recipient;
-      if (!targetHandle || !isValidHandle(targetHandle)) return;
+      const targetHandle =
+        (ctx.recipient && isValidHandle(ctx.recipient) ? ctx.recipient : null) ??
+        resolveTargetActorFromObjectUri(ctx, follow.objectId);
+      if (!targetHandle) return;
 
       if (!follow.actorId || !follow.objectId) return;
       const store = getFediverseStore();
@@ -493,7 +597,9 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
           actor: ctx.getActorUri(targetHandle),
           object: follow,
         }),
+        { immediate: true },
       );
+      console.info(`[fedify:follow] Accepted follow from ${followerHandle} -> @${targetHandle}`);
     })
     .on(Undo, async (ctx, undo) => {
       const store = getFediverseStore();
@@ -502,8 +608,10 @@ export function createAppFederation(options: AppFederationOptions = {}): Federat
 
       const obj = await undo.getObject(ctx);
       if (obj instanceof Follow) {
-        const targetHandle = ctx.recipient;
-        if (targetHandle && isValidHandle(targetHandle)) {
+        const targetHandle =
+          (ctx.recipient && isValidHandle(ctx.recipient) ? ctx.recipient : null) ??
+          resolveTargetActorFromObjectUri(ctx, obj.objectId);
+        if (targetHandle) {
           await store.removeFollower(targetHandle, actorUri);
         } else {
           await store.removeFollower("petri", actorUri);

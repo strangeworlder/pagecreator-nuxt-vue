@@ -8,7 +8,7 @@ import {
   type Recipient,
   isActor,
 } from "@fedify/fedify/vocab";
-import { buildNoteFromPost, getFederation } from "../federation";
+import { buildNoteFromPost, getFederation, resolveCanonicalSiteUrl } from "../federation";
 import {
   type ActorHandle,
   type PostMediaRecord,
@@ -39,8 +39,10 @@ export interface PublishPostInput {
   boostByPetri?: boolean;
 }
 
+const IMMEDIATE_FOLLOWER_THRESHOLD = 200;
+
 function getSiteUrl(): string {
-  return (process.env.NUXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  return resolveCanonicalSiteUrl();
 }
 
 function createFediverseContext() {
@@ -183,12 +185,20 @@ export async function publishMicroblogPost(input: PublishPostInput): Promise<Pos
   });
 
   try {
-    await ctx.sendActivity({ identifier: input.actorHandle }, "followers", activity);
+    const followerCount = await store.countFollowers(input.actorHandle);
+    await ctx.sendActivity({ identifier: input.actorHandle }, "followers", activity, {
+      preferSharedInbox: true,
+      immediate: followerCount <= IMMEDIATE_FOLLOWER_THRESHOLD,
+    });
     if (directRecipients.length > 0) {
-      await ctx.sendActivity({ identifier: input.actorHandle }, directRecipients, activity);
+      await ctx.sendActivity({ identifier: input.actorHandle }, directRecipients, activity, {
+        preferSharedInbox: true,
+        immediate: true,
+      });
     }
 
     if (shouldBoost) {
+      const petriFollowerCount = await store.countFollowers("petri");
       const announce = new Announce({
         id: new URL(`${ctx.getActorUri("petri").href}#announce-${crypto.randomUUID()}`),
         actor: ctx.getActorUri("petri"),
@@ -196,13 +206,62 @@ export async function publishMicroblogPost(input: PublishPostInput): Promise<Pos
         ccs: [ctx.getFollowersUri("petri")],
         object: note.id,
       });
-      await ctx.sendActivity({ identifier: "petri" }, "followers", announce);
+      await ctx.sendActivity({ identifier: "petri" }, "followers", announce, {
+        preferSharedInbox: true,
+        immediate: petriFollowerCount <= IMMEDIATE_FOLLOWER_THRESHOLD,
+      });
     }
   } catch (err) {
     console.warn("[fediversePublish] Activity delivery error (post still saved locally):", err);
   }
 
   return createdPost;
+}
+
+export async function redeliverMicroblogPost(
+  postId: string,
+): Promise<{ post: PostWithMeta; followerCount: number } | null> {
+  const store = getFediverseStore();
+  const post = await store.getPostById(postId);
+  if (!post) return null;
+
+  const ctx = createFediverseContext();
+  const followerCount = await store.countFollowers(post.actorHandle);
+  const note = buildNoteFromPost(ctx, post);
+  const activity = new Create({
+    id: new URL(`${note.id?.href}#create-${crypto.randomUUID()}`),
+    actor: ctx.getActorUri(post.actorHandle),
+    to: PUBLIC_COLLECTION,
+    ccs: [ctx.getFollowersUri(post.actorHandle)],
+    object: note,
+    published: note.published,
+  });
+
+  if (followerCount > 0) {
+    await ctx.sendActivity({ identifier: post.actorHandle }, "followers", activity, {
+      preferSharedInbox: true,
+      immediate: followerCount <= IMMEDIATE_FOLLOWER_THRESHOLD,
+    });
+  }
+
+  if (post.actorHandle === "gogam" && post.boostedByPetri) {
+    const petriFollowers = await store.countFollowers("petri");
+    if (petriFollowers > 0) {
+      const announce = new Announce({
+        id: new URL(`${ctx.getActorUri("petri").href}#announce-${crypto.randomUUID()}`),
+        actor: ctx.getActorUri("petri"),
+        to: PUBLIC_COLLECTION,
+        ccs: [ctx.getFollowersUri("petri")],
+        object: note.id,
+      });
+      await ctx.sendActivity({ identifier: "petri" }, "followers", announce, {
+        preferSharedInbox: true,
+        immediate: petriFollowers <= IMMEDIATE_FOLLOWER_THRESHOLD,
+      });
+    }
+  }
+
+  return { post, followerCount };
 }
 
 export async function deleteMicroblogPost(postId: string): Promise<boolean> {
@@ -215,6 +274,7 @@ export async function deleteMicroblogPost(postId: string): Promise<boolean> {
 
   try {
     const ctx = createFediverseContext();
+    const followerCount = await store.countFollowers(existing.actorHandle);
     const noteUri = ctx.getObjectUri(Note, { id: postId });
     const delActivity = new Delete({
       id: new URL(`${noteUri.href}#delete-${crypto.randomUUID()}`),
@@ -222,7 +282,10 @@ export async function deleteMicroblogPost(postId: string): Promise<boolean> {
       to: PUBLIC_COLLECTION,
       object: noteUri,
     });
-    await ctx.sendActivity({ identifier: existing.actorHandle }, "followers", delActivity);
+    await ctx.sendActivity({ identifier: existing.actorHandle }, "followers", delActivity, {
+      preferSharedInbox: true,
+      immediate: followerCount <= IMMEDIATE_FOLLOWER_THRESHOLD,
+    });
   } catch (err) {
     console.warn("[fediversePublish] Delete delivery error:", err);
   }

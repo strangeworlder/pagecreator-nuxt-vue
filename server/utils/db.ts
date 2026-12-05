@@ -9,6 +9,22 @@ let cachedConnectionString: string | null = null;
  * Returns null in local/test/prerender environments without a Postgres database.
  */
 export function resolvePostgresUrl(): string | null {
+  try {
+    const netlifyGlobal = globalThis as unknown as {
+      Netlify?: { env?: { get?: (key: string) => string | undefined } };
+    };
+    const fromNetlifyDb = netlifyGlobal.Netlify?.env?.get?.("NETLIFY_DB_URL");
+    if (fromNetlifyDb && fromNetlifyDb.trim().length > 0) {
+      return fromNetlifyDb.trim();
+    }
+    const fromDatabaseUrl = netlifyGlobal.Netlify?.env?.get?.("DATABASE_URL");
+    if (fromDatabaseUrl && fromDatabaseUrl.trim().length > 0) {
+      return fromDatabaseUrl.trim();
+    }
+  } catch {
+    // Ignore when Netlify.env is unavailable
+  }
+
   const envUrl = process.env.NETLIFY_DB_URL || process.env.DATABASE_URL;
   if (envUrl && envUrl.trim().length > 0) {
     return envUrl.trim();

@@ -225,6 +225,40 @@ async function submitPost(): Promise<void> {
   }
 }
 
+const redeliveringPostId = ref<string | null>(null);
+
+async function redeliverPost(postId: string): Promise<void> {
+  redeliveringPostId.value = postId;
+  statusNotice.value = "";
+  try {
+    const res = await $fetch<{ ok: boolean; followerCount: number }>(
+      `/api/admin/posts/${postId}/deliver`,
+      { method: "POST" },
+    );
+    if (res.followerCount === 0) {
+      statusNotice.value =
+        "Tilillä ei ole vielä tallennettuja seuraajia (0). Seuraa tiliä Mastodonista (tai poista seuranta ja seuraa kerran uudelleen) ja kokeile sitten uudelleen.";
+    } else {
+      statusNotice.value = `Viesti lähetetty ${res.followerCount} seuraajalle Fediverseen!`;
+    }
+  } catch (err: unknown) {
+    const errData =
+      err && typeof err === "object" && "data" in err
+        ? (
+            err as {
+              data?: { userMessage?: string; message?: string; statusMessage?: string };
+            }
+          ).data
+        : undefined;
+    statusNotice.value =
+      errData?.userMessage ||
+      errData?.message ||
+      (err instanceof Error ? err.message : "Lähetys epäonnistui.");
+  } finally {
+    redeliveringPostId.value = null;
+  }
+}
+
 async function removePost(postId: string): Promise<void> {
   await $fetch(`/api/admin/posts/${postId}`, { method: "DELETE" });
   statusNotice.value = "Viesti poistettu.";
@@ -520,6 +554,14 @@ async function deleteBlock(id: string): Promise<void> {
               </div>
               <div class="item-actions">
                 <NuxtLink :to="`/@${post.actorHandle}/${post.id}`" class="link-btn">Avaa</NuxtLink>
+                <button
+                  type="button"
+                  class="btn-primary-sm"
+                  :disabled="redeliveringPostId === post.id"
+                  @click="redeliverPost(post.id)"
+                >
+                  {{ redeliveringPostId === post.id ? "Lähetetään..." : "Lähetä seuraajille" }}
+                </button>
                 <button type="button" class="btn-danger-sm" @click="removePost(post.id)">
                   Poista
                 </button>

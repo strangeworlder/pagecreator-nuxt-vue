@@ -1,6 +1,6 @@
 import { InProcessMessageQueue, MemoryKvStore } from "@fedify/fedify";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createAppFederation } from "../server/federation";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAppFederation, resolveCanonicalSiteUrl } from "../server/federation";
 import {
   createSqliteFediverseStore,
   setFediverseStoreForTesting,
@@ -24,6 +24,7 @@ describe("ActivityPub Federation endpoints", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     setFediverseStoreForTesting(null);
   });
 
@@ -145,5 +146,103 @@ describe("ActivityPub Federation endpoints", () => {
         else process.env[key] = value;
       }
     }
+  });
+
+  it("resolveCanonicalSiteUrl falls back to https://gogam.eu on AWS Lambda when URL env vars are unset", () => {
+    const keys = ["AWS_LAMBDA_FUNCTION_NAME", "NETLIFY", "URL", "NUXT_PUBLIC_SITE_URL"] as const;
+    const saved = new Map<string, string | undefined>(keys.map((k) => [k, process.env[k]]));
+
+    try {
+      for (const key of keys) {
+        Reflect.deleteProperty(process.env, key);
+      }
+      expect(resolveCanonicalSiteUrl()).toBe("http://localhost:3000");
+
+      process.env.AWS_LAMBDA_FUNCTION_NAME = "___netlify-server-handler";
+      expect(resolveCanonicalSiteUrl()).toBe("https://gogam.eu");
+    } finally {
+      for (const [key, value] of saved.entries()) {
+        if (value === undefined) Reflect.deleteProperty(process.env, key);
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it("accepts Follow sent to shared /ap/inbox and delivers Accept immediately", async () => {
+    const store = (await import("../server/utils/fediverseStore")).getFediverseStore();
+    const inboxDeliveries: Array<{ url: string; body: string }> = [];
+
+    const remoteActorDoc = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://mastodon.social/users/alice",
+      type: "Person",
+      preferredUsername: "alice",
+      name: "Alice",
+      inbox: "https://mastodon.social/users/alice/inbox",
+      endpoints: {
+        sharedInbox: "https://mastodon.social/inbox",
+      },
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url === "https://mastodon.social/users/alice") {
+          return new Response(JSON.stringify(remoteActorDoc), {
+            status: 200,
+            headers: { "Content-Type": "application/activity+json" },
+          });
+        }
+        if (url.startsWith("https://mastodon.social/")) {
+          const rawBody =
+            typeof init?.body === "string"
+              ? init.body
+              : input instanceof Request
+                ? await input.text()
+                : "";
+          inboxDeliveries.push({ url, body: rawBody });
+          return new Response("", { status: 202 });
+        }
+        return new Response("Not Found", { status: 404 });
+      }),
+    );
+
+    const outboundQueue = new InProcessMessageQueue();
+    const testFederation = createAppFederation({
+      kv: new MemoryKvStore(),
+      queue: { outbox: outboundQueue, fanout: outboundQueue },
+      origin: "https://gogam.eu",
+      manuallyStartQueue: true,
+      skipSignatureVerification: true,
+      allowPrivateAddress: true,
+    });
+
+    const followRes = await testFederation.fetch(
+      new Request("https://gogam.eu/ap/inbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/activity+json" },
+        body: JSON.stringify({
+          "@context": "https://www.w3.org/ns/activitystreams",
+          id: "https://mastodon.social/follows/123",
+          type: "Follow",
+          actor: "https://mastodon.social/users/alice",
+          object: "https://gogam.eu/ap/users/petri",
+        }),
+      }),
+      { contextData: undefined },
+    );
+
+    expect(followRes.status).toBe(202);
+    const followers = await store.listFollowers("petri", 50, 0);
+    expect(followers.some((f) => f.followerUri === "https://mastodon.social/users/alice")).toBe(
+      true,
+    );
+    expect(
+      inboxDeliveries.some(
+        (d) => d.url === "https://mastodon.social/users/alice/inbox" && d.body.includes('"Accept"'),
+      ),
+    ).toBe(true);
   });
 });

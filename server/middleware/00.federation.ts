@@ -41,7 +41,9 @@ function buildFederationRequest(event: H3Event, pathname: string): Request {
   }
 
   if (url.href === rawReq.url) return rawReq;
-  return new Request(url.href, rawReq);
+  const init: RequestInit & { duplex?: "half" } =
+    rawReq.method !== "GET" && rawReq.method !== "HEAD" ? { duplex: "half" } : {};
+  return new Request(url.href, new Request(rawReq, init));
 }
 
 export default defineEventHandler(async (event) => {

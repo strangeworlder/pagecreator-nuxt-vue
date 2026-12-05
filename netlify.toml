@@ -37,6 +37,11 @@
     Vary = "Accept"
 
 [[headers]]
+  for = "/@*"
+  [headers.values]
+    Vary = "Accept"
+
+[[headers]]
   for = "/admin/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
